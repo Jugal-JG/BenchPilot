@@ -130,6 +130,7 @@ class Orchestrator:
         abort_timeout_s: float = 5.0,
         echo: bool = False,
         run_info: dict[str, Any] | None = None,
+        on_event: Callable[[dict[str, Any]], None] | None = None,
     ) -> None:
         self.plan = plan
         self.drivers = drivers
@@ -140,6 +141,8 @@ class Orchestrator:
         # Facts about this run's setup, written into the log's first line
         # (e.g. which faults were injected), so the run report can read them.
         self.run_info = dict(run_info or {})
+        #: Called with every log record as it is written (the ROS 2 scheduler publishes them).
+        self.on_event = on_event
         self.state = RunState.IDLE
         self.log: RunLogger | None = None
 
@@ -158,7 +161,8 @@ class Orchestrator:
     def run(self) -> RunResult:
         if self.state != RunState.IDLE:
             raise IllegalTransition("an Orchestrator object can only run once; make a new one")
-        self.log = RunLogger(self.runs_dir, self.run_id, echo=self.echo)
+        self.log = RunLogger(self.runs_dir, self.run_id, echo=self.echo,
+                             listeners=[self.on_event] if self.on_event else None)
         started = time.monotonic()
         step_results: dict[str, Result] = {}
         self._event("run_started", plan=self.plan.name, steps=len(self.plan.steps), **self.run_info)

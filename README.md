@@ -25,7 +25,7 @@ is a numbered position on the OT-2's work surface.
 - [x] **Milestone 5**: MuJoCo arm wired in as a driver, with a zone lock around the OT-2, a grasp check, faults as physics, and wells tinted by volume
   (plus a fix round: the jaws no longer sink into the plate and the arm no longer passes through the reader; see "Milestone 5 fixes")
 - [x] **Milestone 6**: run report: a batch of simulated runs with a chosen fault mix, and a report (success rate, failures by category, step times) with one chart
-- [ ] Milestone 7: ROS 2 version
+- [x] **Milestone 7**: ROS 2 version (Lyrical, in WSL Ubuntu 26.04): steps as actions, the OT-2 zone lock as a C++ service, run states and faults as topics, one launch file. See [ros2/README.md](ros2/README.md)
 
 ## How to run it (Windows, Command Prompt)
 
@@ -78,6 +78,24 @@ ZONE:   arm inside the OT-2's space for 15.4 s simulated, 0 physics steps of tha
 PLATE:  hotel (orchestrator), hotel (MuJoCo physics)
 LOG:    runs\20261206-051219-6f5c1e.jsonl
 ```
+
+### ROS 2 (milestone 7)
+
+The same plan, run over ROS 2 Lyrical Luth inside WSL (Ubuntu 26.04). Every step
+is a ROS 2 action (with feedback, and cancel on timeout), the OT-2 zone lock is a
+service in its own C++ node, and the run's states and faults are published as
+topics. The simulation itself is unchanged. Everything for this, including the
+exact install steps, is in [ros2/README.md](ros2/README.md). In short, inside Ubuntu:
+
+```bash
+bash ros2/setup_venvs.sh && source ros2/env.sh
+cd ros2 && colcon build && cd .. && source ros2/env.sh
+ros2 launch benchpilot_ros workcell.launch.py plan:=$PWD/plans/water_run.yaml
+```
+
+Opentrons' simulator (8.8.2) does not run on Python 3.14, which ROS 2 Lyrical uses,
+so over ROS it runs in its own Python 3.11 process (`BENCHPILOT_OT2_PYTHON`). On
+Windows nothing changes: all commands above in Command Prompt work as before.
 
 ### The run report (milestone 6)
 
@@ -674,6 +692,12 @@ benchpilot/
   docs/
     milestone6_report_example.png   the chart from a 45-run simulated batch (faults injected by us)
 
+  ros2/                      milestone 7: the ROS 2 packages (interfaces, the C++ zone lock, the
+                             workcell and scheduler nodes, the launch file and its tests), the
+                             setup script and env.sh. Its own README.md explains every file.
+  tests/test_ros_hooks.py    milestone 7: the two hooks ROS needs in the core code (run-log listener,
+                             the OT-2 simulator's own Python); no ROS needed
+
   runs/                      one .jsonl log per run appears here (.gitkeep keeps the empty folder)
   protocols/
     water_transfer.py        the OT-2 protocol: plate on slot 1, tips on slot 2, water reservoir on
@@ -700,5 +724,8 @@ benchpilot/
   settings, placement errors and times all come from the MuJoCo model.
 - The run report's success rate comes from faults we chose and injected, so it
   is not a failure rate of anything real. See "The run report (milestone 6)".
+- Over ROS 2 (milestone 7) the core code runs on Python 3.14 too (the whole test suite passes
+  there), but Opentrons 8.8.2's simulator does not, so it gets its own Python 3.11. The
+  Windows setup stays on Python 3.11 (`requires-python` in pyproject.toml is unchanged).
 - `--fail-at` and `--hang-at` from milestone 1 are replaced by
   `--fault STEP:error` and `--fault STEP:hang`.

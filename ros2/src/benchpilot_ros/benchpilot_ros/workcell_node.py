@@ -1,0 +1,249 @@
+"""workcell: BenchPilot's simulated bench as a ROS 2 node (Python, rclpy).
+
+It runs the same machine drivers as `python -m benchpilot run` (the SO-101 arm in
+MuJoCo physics, Opentrons' OT-2 simulator, the mock reader), unchanged, and
+gives each machine standard ROS 2 interfaces instead of Python calls:
+
+  /benchpilot/<machine>/execute    action   benchpilot_interfaces/action/MachineCommand
+                                            feedback ~5 times a second; cancel = abort the machine
+  /benchpilot/<machine>/connect    service  benchpilot_interfaces/srv/Trigger
+  /benchpilot/<machine>/status     service  benchpilot_interfaces/srv/Trigger   (json = driver status)
+  /benchpilot/<machine>/abort      service  benchpilot_interfaces/srv/Trigger
+  /benchpilot/<machine>/info       service  benchpilot_interfaces/srv/Trigger   (actions it knows)
+  /benchpilot/<machine>/validate   service  benchpilot_interfaces/srv/Validate  (preflight dry run)
+  /benchpilot/workcell/summary     service  benchpilot_interfaces/srv/Trigger   (what the physics saw)
+
+<machine> is arm, ot2 or reader. The OT-2 zone lock is not kept here: the arm
+and the OT-2 take and give back the zone through the C++ zone_lock_server
+(see ros_zone.py).
+
+Why one node for all three machines: they share one simulated bench (where the
+plate is, whether the reader tray is open, how much liquid is in each well).
+Splitting them into separate processes would mean rewriting that shared state,
+which this milestone deliberately does not touch.
+
+Parameters: arm (mujoco|fake), ot2 (sim|fake), faults ("STEP:KIND[,...]"),
+base_dir (folder the plan's protocol paths are relative to), ot2_python (the
+Python 3.11 that runs Opentrons' simulator), speed (fake machines only).
+
+ALL NUMBERS ARE SIMULATION NUMBERS.
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+import traceback
+from typing import Any, Callable
+
+import rclpy
+from benchpilot_interfaces.action import MachineCommand
+from benchpilot_interfaces.srv import Trigger, Validate
+from rclpy.action import ActionServer, CancelResponse, GoalResponse
+from rclpy.callback_groups import ReentrantCallbackGroup
+from rclpy.executors import ExternalShutdownException, MultiThreadedExecutor
+from rclpy.node import Node
+
+from benchpilot.drivers import Command, Driver, make_drivers
+from benchpilot.faults import parse_fault
+
+from ._spin import to_json
+from .ros_zone import RosZoneLock
+
+FEEDBACK_PERIOD_S = 0.2
+
+
+def peek_status(driver: Driver) -> dict[str, Any]:
+    """The driver's state for action feedback, read WITHOUT calling status():
+    status() may use up an injected status_glitch fault, and feedback must not
+    change what the orchestrator later sees."""
+    state = getattr(driver, "_state", None)
+    holding = getattr(driver, "holding_plate", None)
+    if holding is None:
+        holding = getattr(driver, "_holding", False)
+    return {"state": getattr(state, "value", str(state)), "detail": str(getattr(driver, "_detail", "")),
+            "holding_plate": bool(holding)}
+
+
+class WorkcellNode(Node):
+    def __init__(self) -> None:
+        super().__init__("workcell")
+        self.arm_kind = self.declare_parameter("arm", "mujoco").value
+        self.ot2_kind = self.declare_parameter("ot2", "sim").value
+        faults_text = self.declare_parameter("faults", "").value
+        base_dir = self.declare_parameter("base_dir", ".").value
+        ot2_python = self.declare_parameter("ot2_python", "").value or None
+        speed = float(self.declare_parameter("speed", 1.0).value)
+
+        self.faults = [parse_fault(f.strip()) for f in faults_text.split(",") if f.strip()]
+        self.drivers = make_drivers(ot2=self.ot2_kind, arm=self.arm_kind, base_dir=base_dir,
+                                    time_scale=1.0 / speed, faults=self.faults, ot2_python=ot2_python)
+        self.world = self.drivers["arm"].world
+        # The one change to the simulated bench: the zone lock lives in the C++ node now.
+        self.zone = RosZoneLock(self, name=self.world.zone.name)
+        self.world.zone = self.zone
+        # Set by the abort service; tells a cancel that arrives right after it that
+        # the machine is already stopped (so it isn't aborted twice).
+        self._aborted = {name: threading.Event() for name in self.drivers}
+
+        group = ReentrantCallbackGroup()
+        self._servers = []
+        for name, driver in self.drivers.items():
+            ns = f"/benchpilot/{name}"
+            self._servers.append(ActionServer(
+                self, MachineCommand, f"{ns}/execute",
+                execute_callback=self._executor_for(name, driver),
+                goal_callback=lambda _goal: GoalResponse.ACCEPT,
+                cancel_callback=self._canceller_for(name, driver),
+                callback_group=group))
+            self.create_service(Trigger, f"{ns}/connect", self._trigger(name, driver.connect), callback_group=group)
+            self.create_service(Trigger, f"{ns}/abort", self._abort_service(name, driver), callback_group=group)
+            self.create_service(Trigger, f"{ns}/status",
+                                self._trigger(name, lambda d=driver: d.status().model_dump(mode="json")),
+                                callback_group=group)
+            self.create_service(Trigger, f"{ns}/info", self._trigger(name, lambda d=driver: {
+                "supported_actions": sorted(d.supported_actions),
+                "retry_safe_actions": sorted(d.retry_safe_actions),
+                "driver": type(d).__name__,
+            }), callback_group=group)
+            self.create_service(Validate, f"{ns}/validate", self._validator_for(driver), callback_group=group)
+        self.create_service(Trigger, "/benchpilot/workcell/summary", self._trigger("workcell", self.summary),
+                            callback_group=group)
+        self.create_service(Trigger, "/benchpilot/workcell/info", self._trigger("workcell", lambda: {
+            "machines": sorted(self.drivers), "arm": self.arm_kind, "ot2": self.ot2_kind,
+            "faults": [str(f) for f in self.faults], "simulated": True,
+        }), callback_group=group)
+        faults_note = ", ".join(map(str, self.faults)) or "none"
+        self.get_logger().info(f"workcell ready: arm={self.arm_kind} ot2={self.ot2_kind} injected faults: {faults_note}"
+                               " (every number is a simulation number)")
+
+    # --- action: execute one step ------------------------------------------------------
+
+    def _executor_for(self, name: str, driver: Driver) -> Callable:
+        def execute(goal_handle) -> MachineCommand.Result:
+            g = goal_handle.request
+            self._aborted[name].clear()
+            cmd = Command(step_id=g.step_id, action=g.action, params=_loads(g.params_json))
+            box: dict[str, Any] = {}
+
+            def work() -> None:
+                try:
+                    box["result"] = driver.execute(cmd, g.timeout_s)
+                except BaseException as exc:  # sent back to the scheduler, which raises it again
+                    box["exc"] = exc
+
+            worker = threading.Thread(target=work, name=f"{name}-{g.step_id}", daemon=True)
+            t0 = time.monotonic()
+            worker.start()
+            feedback = MachineCommand.Feedback()
+            while worker.is_alive():
+                worker.join(FEEDBACK_PERIOD_S)
+                s = peek_status(driver)
+                feedback.state, feedback.detail, feedback.holding_plate = s["state"], s["detail"], s["holding_plate"]
+                feedback.elapsed_s = time.monotonic() - t0
+                goal_handle.publish_feedback(feedback)
+
+            out = MachineCommand.Result()
+            if "exc" in box:
+                exc = box["exc"]
+                out.ok, out.exception_type, out.exception_message = False, type(exc).__name__, str(exc)
+                out.message = f"{type(exc).__name__}: {exc}"
+            else:
+                r = box["result"]
+                out.ok, out.message, out.error_code = r.ok, r.message, r.error_code or ""
+                out.retryable, out.data_json = r.retryable, to_json(r.data)
+            if goal_handle.is_cancel_requested:
+                goal_handle.canceled()
+            elif out.ok:
+                goal_handle.succeed()
+            else:
+                goal_handle.abort()
+            return out
+
+        return execute
+
+    def _canceller_for(self, name: str, driver: Driver) -> Callable:
+        def cancel(_goal_handle) -> CancelResponse:
+            # Cancelling a goal stops the machine. If the scheduler already sent abort
+            # (it does that first, so a hung abort is caught by its time limit), don't repeat it.
+            if self._aborted[name].is_set():
+                return CancelResponse.ACCEPT
+            try:
+                driver.abort()
+            except Exception as exc:
+                self.get_logger().error(f"{name}: abort on cancel failed: {type(exc).__name__}: {exc}")
+                return CancelResponse.REJECT
+            return CancelResponse.ACCEPT
+
+        return cancel
+
+    # --- services ------------------------------------------------------------------------
+
+    def _abort_service(self, name: str, driver: Driver) -> Callable:
+        def call() -> dict:
+            self._aborted[name].set()
+            driver.abort()  # may raise (machine disconnected) or never return (abort_hang fault)
+            return {}
+
+        return self._trigger(name, call)
+
+    def _trigger(self, name: str, fn: Callable[[], Any]) -> Callable:
+        def handle(_req, res):
+            try:
+                value = fn()
+                res.ok, res.json = True, to_json(value if value is not None else {})
+            except Exception as exc:
+                res.ok, res.error_type, res.message = False, type(exc).__name__, str(exc)
+                if not isinstance(exc, (ConnectionError, RuntimeError, ValueError)):
+                    self.get_logger().error(f"{name}: {traceback.format_exc()}")
+            return res
+
+        return handle
+
+    def _validator_for(self, driver: Driver) -> Callable:
+        def handle(req, res):
+            try:
+                r = driver.validate(Command(step_id=req.step_id, action=req.action, params=_loads(req.params_json)))
+                res.ok, res.result_json = True, r.model_dump_json()
+            except Exception as exc:
+                res.ok, res.error_type, res.message = False, type(exc).__name__, str(exc)
+            return res
+
+        return handle
+
+    def summary(self) -> dict[str, Any]:
+        """What the physics saw, for the scheduler's end-of-run lines (simulation numbers)."""
+        arm = self.drivers["arm"]
+        bench = getattr(arm, "bench", None)
+        out: dict[str, Any] = {"plate_orchestrator": self.world.plate_location, "zone_holder": self.zone.holder,
+                               "zone_service_calls": self.zone.calls, "zone_refusals": self.zone.refusals}
+        if bench is not None:
+            rep = bench.report
+            out.update(moves=arm.moves, plate_physics=bench.plate_location(),
+                       zone_inside_s=round(rep.zone_steps_inside * bench.dt, 3),
+                       zone_violations=rep.zone_violations)
+        return out
+
+
+def _loads(text: str) -> dict[str, Any]:
+    import json
+
+    return json.loads(text) if text else {}
+
+
+def main(args: list[str] | None = None) -> None:
+    rclpy.init(args=args)
+    node = WorkcellNode()
+    executor = MultiThreadedExecutor(num_threads=16)
+    executor.add_node(node)
+    try:
+        executor.spin()
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass
+    finally:
+        node.destroy_node()
+        rclpy.try_shutdown()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,7 @@
+# connect / status / abort / summary on one machine (or the workcell).
+# json carries the answer, e.g. the driver status for "status".
+---
+bool ok
+string error_type    # e.g. "ConnectionError" when the driver raised
+string message
+string json

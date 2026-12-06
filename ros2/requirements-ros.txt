@@ -1,0 +1,14 @@
+# For .venv-ros: the Python that ROS 2 Lyrical uses (Python 3.14 on Ubuntu 26.04).
+# Everything BenchPilot needs except Opentrons, whose simulator does not run on
+# Python 3.14; it gets its own Python 3.11 in .venv-ot2 (see ros2/setup_venvs.sh).
+# NumPy comes from Ubuntu (python3-numpy), which the ROS packages also use.
+mujoco>=3.2
+pydantic>=2.6,<3
+pyyaml>=6
+matplotlib==3.10.8
+# Opentrons' deck and labware definitions (data only; it runs on Python 3.14).
+# The MuJoCo bench takes slot 1's position from them.
+opentrons-shared-data==8.8.2
+pytest>=8
+# uv fetches the Python 3.11 that runs Opentrons' simulator
+uv

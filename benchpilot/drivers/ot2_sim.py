@@ -8,12 +8,20 @@ so the plate reader can later measure it.
 validate (preflight): runs the same simulation without touching the plate,
 so a broken protocol (a misspelled labware name, a wrong API version, no
 plate on slot 1, an overfilled well) is caught before anything moves.
+
+Which Python runs the simulator: by default the same one as BenchPilot. Set
+`python=` (or the environment variable BENCHPILOT_OT2_PYTHON) to use another
+one. The ROS 2 version needs this: ROS 2 Lyrical uses Python 3.14, where
+Opentrons 8.8.2's simulator crashes (asyncio.get_child_watcher was removed
+in 3.14), so there the simulator runs in a separate Python 3.11. Only this
+worker process uses that Python; nothing else changes.
 """
 
 from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 import threading
@@ -25,6 +33,13 @@ from .base import Command, Driver, DriverState, DriverStatus, Result
 
 WORKER = Path(__file__).with_name("ot2_sim_worker.py")
 MARKER = "BENCHPILOT_RESULT "
+OT2_PYTHON_ENV = "BENCHPILOT_OT2_PYTHON"
+
+
+def ot2_python(python: str | None = None) -> str:
+    """The Python that runs Opentrons' simulator: `python` if given, else
+    $BENCHPILOT_OT2_PYTHON, else the Python running BenchPilot."""
+    return python or os.environ.get(OT2_PYTHON_ENV) or sys.executable
 
 
 def volumes_from_moves(moves: list[dict[str, Any]], slot: str) -> dict[str, float]:
@@ -50,8 +65,10 @@ class SimOT2(Driver):
         world: W.FakeWorld | None = None,
         base_dir: str | Path = ".",
         plate_slot: str = "1",
+        python: str | None = None,
     ) -> None:
         self.name = name
+        self.python = ot2_python(python)
         self.world = world or W.FakeWorld()
         self.base_dir = Path(base_dir)
         self.plate_slot = plate_slot
@@ -64,8 +81,19 @@ class SimOT2(Driver):
     # --- contract ---------------------------------------------------------
 
     def connect(self) -> None:
-        if importlib.util.find_spec("opentrons") is None:
-            raise ConnectionError("the 'opentrons' package is not installed in this Python")
+        if self.python == sys.executable:
+            if importlib.util.find_spec("opentrons") is None:
+                raise ConnectionError("the 'opentrons' package is not installed in this Python")
+        else:
+            try:
+                check = subprocess.run(
+                    [self.python, "-I", "-c", "import importlib.util, sys; "
+                     "sys.exit(0 if importlib.util.find_spec('opentrons') else 1)"],
+                    capture_output=True, timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                raise ConnectionError(f"can't start the OT-2 simulator's Python {self.python}: {exc}") from None
+            if check.returncode != 0:
+                raise ConnectionError(f"the 'opentrons' package is not installed in {self.python}")
         self._aborted.clear()
         self._set(DriverState.IDLE, "Opentrons simulator ready")
 
@@ -142,7 +170,7 @@ class SimOT2(Driver):
 
         # -I: isolated mode, so nothing from the current folder shadows real modules.
         self._proc = subprocess.Popen(
-            [sys.executable, "-I", str(WORKER), str(path)],
+            [self.python, "-I", str(WORKER), str(path)],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8",
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )

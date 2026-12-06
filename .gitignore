@@ -12,3 +12,10 @@ runs/
 .env.*
 *.local.json
 .claude/settings.local.json
+
+# ROS 2 version (milestone 7): its two Python environments and colcon output
+.venv-ros/
+.venv-ot2/
+ros2/build/
+ros2/install/
+ros2/log/

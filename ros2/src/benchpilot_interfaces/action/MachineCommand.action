@@ -1,0 +1,22 @@
+# One step for one machine of the simulated workcell (arm, OT-2 or reader).
+# Goal: the step the scheduler wants run. Same fields as BenchPilot's Command.
+string step_id
+string action        # e.g. "move_plate", "run_protocol", "read"
+string params_json   # the step's params as a JSON object, e.g. {"source": "hotel", "destination": "ot2_slot_1"}
+float64 timeout_s    # the step's time limit; the scheduler cancels the goal if it runs past it
+---
+# Result: BenchPilot's Result. If the driver raised instead of answering
+# (e.g. ConnectionError), exception_type/exception_message say so and ok is false.
+bool ok
+string message
+string error_code    # e.g. "PLATE_DROPPED", "ZONE_LOCKED"; empty when ok
+bool retryable
+string data_json     # Result.data as JSON (simulation numbers)
+string exception_type
+string exception_message
+---
+# Feedback, about every 0.2 s while the step runs.
+string state         # driver state: IDLE, BUSY, ERROR, ABORTED, DISCONNECTED
+string detail
+bool holding_plate
+float64 elapsed_s    # wall-clock seconds since the goal started

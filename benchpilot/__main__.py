@@ -57,7 +57,8 @@ def cmd_run(args: argparse.Namespace) -> int:
     if args.view and args.arm != "mujoco":
         raise ValueError("--view needs the MuJoCo arm (--arm mujoco)")
     drivers = make_drivers(ot2=args.ot2, arm=args.arm, base_dir=base_dir, time_scale=1.0 / args.speed,
-                           faults=faults, arm_speed=args.speed if args.view else None)
+                           faults=faults, arm_speed=args.speed if args.view else None,
+                           ot2_python=args.ot2_python)
     run_info = {"simulated": True, "faults": [str(f) for f in faults], "arm": args.arm, "ot2": args.ot2}
     orch = Orchestrator(plan, drivers, runs_dir=args.runs_dir, echo=not args.quiet, run_info=run_info)
 
@@ -165,6 +166,9 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--ot2", choices=["sim", "fake"], default="sim",
                      help="sim = Opentrons' own simulator runs the protocol (default); fake = instant stand-in")
     run.add_argument("--protocol", metavar="PATH", help="use this OT-2 protocol file instead of the plan's")
+    run.add_argument("--ot2-python", metavar="PYTHON", default=None,
+                     help="the Python that runs Opentrons' simulator (default: $BENCHPILOT_OT2_PYTHON, "
+                          "else this Python). Needed on Python 3.12+, where Opentrons 8.8.2 does not run")
     run.add_argument("--arm", choices=["mujoco", "fake"], default="mujoco",
                      help="mujoco = the SO-101 in MuJoCo physics (default); fake = the 1-second stand-in")
     run.add_argument("--view", action="store_true",

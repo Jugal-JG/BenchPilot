@@ -1,0 +1,12 @@
+# Take or give back a shared working space ("zone"), e.g. the OT-2's deck.
+# Whoever asks second is refused straight away, never made to wait.
+uint8 QUERY=0
+uint8 ACQUIRE=1
+uint8 RELEASE=2
+string zone          # e.g. "ot2_zone"
+string owner         # e.g. "arm" or "ot2"
+uint8 op
+---
+bool granted         # ACQUIRE: owner now holds the zone. RELEASE/QUERY: always true
+string holder        # who holds the zone after this call; empty = nobody
+uint64 seq           # change counter for this zone (same as on the zone_state topic)

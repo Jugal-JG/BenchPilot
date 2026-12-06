@@ -6,7 +6,7 @@ import json
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 
 def _compact(v: Any, limit: int = 12) -> Any:
@@ -25,9 +25,14 @@ def new_run_id() -> str:
 
 
 class RunLogger:
-    def __init__(self, runs_dir: str | Path, run_id: str, echo: bool = False) -> None:
+    def __init__(self, runs_dir: str | Path, run_id: str, echo: bool = False,
+                 listeners: list[Callable[[dict[str, Any]], None]] | None = None) -> None:
         self.run_id = run_id
         self.echo = echo
+        #: Called with every record right after it is written (e.g. the ROS 2
+        #: scheduler publishes each one on /benchpilot/run_events). A listener
+        #: that raises is ignored: the log file must never depend on it.
+        self.listeners = list(listeners or [])
         runs_dir = Path(runs_dir)
         runs_dir.mkdir(parents=True, exist_ok=True)
         self.path = runs_dir / f"{run_id}.jsonl"
@@ -55,6 +60,11 @@ class RunLogger:
         self._file.flush()  # so the file is complete even if the process dies
         if self.echo:
             self._print(record)
+        for listener in self.listeners:
+            try:
+                listener(record)
+            except Exception:
+                pass
         return record
 
     def close(self) -> None:

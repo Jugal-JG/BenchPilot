@@ -1,0 +1,9 @@
+# Preflight dry run of one step (BenchPilot's Driver.validate).
+string step_id
+string action
+string params_json
+---
+bool ok
+string error_type
+string message
+string result_json   # BenchPilot's Result as JSON

@@ -5,3 +5,6 @@
 *.stl binary
 *.png binary
 *.jpg binary
+
+# Shell scripts run in Ubuntu (WSL): keep them LF even in a Windows checkout.
+*.sh text eol=lf
