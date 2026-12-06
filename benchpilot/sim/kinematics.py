@@ -6,6 +6,14 @@ does the jogging: inverse kinematics (IK) finds joint angles that put the
 gripper where we want, pointing straight down, with the jaws lined up across
 the plate. The result is saved in sim/taught_poses.yaml and replayed by bench.py.
 
+How the jaws meet the plate (milestone 5 review). The fixed jaw is put just outside
+the plate's side (JAW_CLEAR), then the moving jaw closes until it touches the
+other side and squeezes a little further (GRIP_SQUEEZE). Both are found with the
+plate sitting exactly in its nest, from the jaws' real shapes (clearance.py), for
+each location separately. Before this, the jaws were closed to the plate's nominal
+width at the jaw tips, and the thicker part of the curved moving jaw ended up
+3.7 mm inside the plate (nothing stopped it: the arm and the plate did not collide).
+
 Re-teach after changing the bench layout:  python -m benchpilot.sim teach
 """
 
@@ -19,6 +27,7 @@ import numpy as np
 import yaml
 
 from . import layout as L
+from .clearance import signed_distance
 from .scene import ARM, ROOT, build_model
 
 POSES_FILE = ROOT / "sim" / "taught_poses.yaml"
@@ -33,6 +42,8 @@ ABOVE_HEIGHT = 0.070  # [layout] approach / lift height above the grasp height
 # Found by a grid search over arm shapes (the most compact shape that does not fold into itself and keeps the gripper within ~7 degrees of straight down).
 TUCK = [-0.1, 0.994, 1.15]
 OPEN_EXTRA = 0.025  # [layout] open the jaws this much wider than the plate before approaching
+JAW_CLEAR = 0.0004  # [layout] the fixed jaw's closest point is this far from the plate's side
+GRIP_SQUEEZE = 0.0002  # [layout] the moving jaw is told to close this far past first touch
 HOME = [0.0, *TUCK, 0.0]  # [layout] resting pose: tucked, facing the OT-2
 
 
@@ -44,6 +55,16 @@ class ArmKinematics:
         self.gadr = self.m.joint(GRIPPER).qposadr[0]
         self.lo = np.array([self.m.joint(j).range[0] for j in ARM_JOINTS])
         self.hi = np.array([self.m.joint(j).range[1] for j in ARM_JOINTS])
+        self.plate_adr = self.m.joint("plate_free").qposadr[0]
+        self.plate_geom = self.m.geom("plate_body").id
+        self.plate_body = self.m.body("plate").id
+        jaw_body = self.m.body("moving_jaw_so101_v1").id
+        arm_bodies = {self.m.body(n).id for n in ("base", "shoulder", "upper_arm", "lower_arm", "wrist",
+                                                   "gripper", "camera_mount", "moving_jaw_so101_v1")}
+        arm = [g for g in range(self.m.ngeom) if self.m.geom_bodyid[g] in arm_bodies]
+        # every arm part, drawn or collision shape: the moving jaw, and everything else ("fixed side")
+        self.moving_jaw_geoms = [g for g in arm if self.m.geom_bodyid[g] == jaw_body]
+        self.fixed_side_geoms = [g for g in arm if self.m.geom_bodyid[g] != jaw_body]
 
     # --- forward kinematics -------------------------------------------------------
 
@@ -57,6 +78,34 @@ class ArmKinematics:
         tcp = (tf + tm) / 2
         return {"tcp": tcp, "approach": (tcp - wrist) / np.linalg.norm(tcp - wrist), "closing": tm - tf,
                 "wrist": wrist}
+
+    def pose_with_plate(self, q, gripper: float, nest: L.Nest) -> None:
+        """Arm at q, jaws at `gripper`, and the plate sitting exactly in `nest` (kinematics only)."""
+        d = self.d
+        d.qpos[:] = self.m.qpos0
+        d.qpos[self.qadr] = q
+        d.qpos[self.gadr] = gripper
+        a = self.plate_adr
+        d.qpos[a:a + 3] = [nest.x, nest.y, nest.plate_center_z]
+        d.qpos[a + 3:a + 7] = [math.cos(nest.yaw / 2), 0, 0, math.sin(nest.yaw / 2)]
+        mujoco.mj_kinematics(self.m, d)
+
+    def clearance_to_plate(self, geoms) -> float:
+        """Smallest signed distance (m) from these arm parts to the plate, in the current pose."""
+        return min(signed_distance(self.m, self.d, g, self.plate_geom) for g in geoms)
+
+    def grip_for_squeeze(self, q, nest: L.Nest, squeeze: float, open_g: float) -> float:
+        """Gripper angle at which the moving jaw's closest part is `squeeze` m past the plate's
+        side (0 = just touching), with the arm at q and the plate in its nest (bisection)."""
+        lo, hi = float(self.m.joint(GRIPPER).range[0]), open_g
+        for _ in range(50):
+            mid = (lo + hi) / 2
+            self.pose_with_plate(q, mid, nest)
+            if self.clearance_to_plate(self.moving_jaw_geoms) < -squeeze:
+                lo = mid  # too far closed
+            else:
+                hi = mid
+        return (lo + hi) / 2
 
     def jaw_gap(self, gripper: float) -> float:
         return float(np.linalg.norm(self.fk(np.zeros(5), gripper)["closing"]))
@@ -80,12 +129,15 @@ class ArmKinematics:
         w = 0.05  # metres per radian: 1 degree of tilt counts like ~0.9 mm of position
         return np.concatenate([f["tcp"] - target, w * f["approach"][:2], [w * yaw_err]])
 
-    def solve(self, target, short_axis, gripper, seeds=40, rng=None) -> tuple[np.ndarray, float]:
-        """Damped least squares from many starting guesses; returns (joints, residual norm)."""
+    def solve(self, target, short_axis, gripper, seeds=40, rng=None, start=None) -> tuple[np.ndarray, float]:
+        """Damped least squares from many starting guesses (or just `start`); returns (joints, residual norm)."""
         rng = rng or np.random.default_rng(0)
         target, short_axis = np.asarray(target, float), np.asarray(short_axis, float)
         best_q, best_r = None, math.inf
-        starts = [np.array(HOME)] + [rng.uniform(self.lo, self.hi) for _ in range(seeds)]
+        if start is not None:
+            starts = [np.asarray(start, float)]
+        else:
+            starts = [np.array(HOME)] + [rng.uniform(self.lo, self.hi) for _ in range(seeds)]
         for q in starts:
             for _ in range(200):
                 r = self.residual(q, gripper, target, short_axis)
@@ -110,7 +162,8 @@ class ArmKinematics:
         return best_q, best_r
 
     def arm_hits_bench(self, q, gripper) -> list[str]:
-        """Names of bench parts the arm would touch in this pose ("self" if it would hit itself)."""
+        """Names of bench parts the arm would touch in this pose ("self" if it would hit itself).
+        The plate is left out: touching it is the point of a grasp (checked separately in teach)."""
         d = self.d
         d.qpos[:] = self.m.qpos0
         d.qpos[self.qadr] = q
@@ -123,6 +176,8 @@ class ArmKinematics:
             a1, a2 = self.m.geom_contype[g1] == ARM, self.m.geom_contype[g2] == ARM
             if c.dist >= 0 or not (a1 or a2):
                 continue
+            if self.plate_body in (self.m.geom_bodyid[g1], self.m.geom_bodyid[g2]):
+                continue
             if a1 and a2:
                 hits.append("self")
             else:
@@ -130,30 +185,47 @@ class ArmKinematics:
         return hits
 
 
+def _place_fixed_jaw(kin: ArmKinematics, nest: L.Nest, ref_g: float) -> tuple[np.ndarray, np.ndarray]:
+    """Solve the grasp pose, then slide it sideways (across the plate) until the fixed jaw's
+    closest part is JAW_CLEAR from the plate's side. Returns (joints, grasp point target)."""
+    target = np.array([nest.x, nest.y, nest.seat_z + GRASP_HEIGHT])
+    q, _ = kin.solve(target, nest.short_axis, ref_g)
+    across = np.array([*nest.short_axis, 0.0])
+    for _ in range(8):
+        kin.pose_with_plate(q, ref_g, nest)
+        gap = kin.clearance_to_plate(kin.fixed_side_geoms)
+        if abs(gap - JAW_CLEAR) < 2e-5:
+            break
+        # which way is "away from the fixed jaw"? the fixed jaw's tip, seen from the plate centre
+        side = np.sign(np.dot(kin.d.geom(FIXED_TIP).xpos - target, across))
+        target = target + side * (JAW_CLEAR - gap) * across  # move the arm (and fixed jaw) outwards
+        q, _ = kin.solve(target, nest.short_axis, ref_g, start=q)
+    else:
+        raise RuntimeError(f"could not place the fixed jaw {JAW_CLEAR * 1000} mm from the plate at {nest.name}")
+    return q, target
+
+
 def teach(path: Path = POSES_FILE) -> dict:
     """Solve and save every taught pose. Returns the saved data."""
     kin = ArmKinematics()
-    grasp_g = kin.gripper_for_gap(L.PLATE_Y)
+    ref_g = kin.gripper_for_gap(L.PLATE_Y)  # poses are solved with the jaw tips at the plate's width
     open_g = kin.gripper_for_gap(L.PLATE_Y + OPEN_EXTRA)
     out: dict = {
         "note": "SIMULATION NUMBERS. Joint angles in radians, solved by IK (python -m benchpilot.sim teach).",
         "joints": ARM_JOINTS,
-        "gripper": {"open": round(float(open_g), 5), "grasp": round(float(grasp_g), 5),
+        "gripper": {"open": round(float(open_g), 5), "reference": round(float(ref_g), 5),
                     "open_gap_mm": round(kin.jaw_gap(open_g) * 1000, 2),
-                    "grasp_gap_mm": round(kin.jaw_gap(grasp_g) * 1000, 2)},
+                    "reference_gap_mm": round(kin.jaw_gap(ref_g) * 1000, 2)},
         "home": HOME,
         "locations": {},
     }
     for name, nest in L.nests().items():
-        tz = nest.seat_z + GRASP_HEIGHT
-        targets = {
-            "grasp": (nest.x, nest.y, tz),
-            "above": (nest.x, nest.y, tz + ABOVE_HEIGHT),
-        }
+        q_grasp, t_grasp = _place_fixed_jaw(kin, nest, ref_g)
+        targets = {"grasp": t_grasp, "above": t_grasp + np.array([0.0, 0.0, ABOVE_HEIGHT])}
         poses = {}
         for kind, t in targets.items():
-            q, r = kin.solve(t, nest.short_axis, grasp_g)
-            f = kin.fk(q, grasp_g)
+            q, r = (q_grasp, 0.0) if kind == "grasp" else kin.solve(t, nest.short_axis, ref_g, start=q_grasp)
+            f = kin.fk(q, ref_g)
             c = f["closing"][:2] / np.linalg.norm(f["closing"][:2])
             yaw_err = math.degrees(math.asin(max(-1, min(1, c[0] * nest.short_axis[1] - c[1] * nest.short_axis[0]))))
             tilt = math.degrees(math.acos(max(-1, min(1, -f["approach"][2]))))
@@ -166,7 +238,22 @@ def teach(path: Path = POSES_FILE) -> dict:
             }
         a = poses["above"]["q"]
         poses["tuck"] = {"q": [a[0], *TUCK, a[4]]}  # same turn and wrist roll as "above", arm folded in
+        g = poses["grasp"]["q"]
+        touch = kin.grip_for_squeeze(g, nest, 0.0, open_g)
+        grip = kin.grip_for_squeeze(g, nest, GRIP_SQUEEZE, open_g)
+        kin.pose_with_plate(g, open_g, nest)
+        open_clear = kin.clearance_to_plate(kin.moving_jaw_geoms)
+        kin.pose_with_plate(g, grip, nest)
+        poses["grip"] = {
+            "q": round(float(grip), 6),
+            "touch_q": round(float(touch), 6),
+            "fixed_jaw_clearance_mm": round(kin.clearance_to_plate(kin.fixed_side_geoms) * 1000, 3),
+            "moving_jaw_squeeze_mm": round(-kin.clearance_to_plate(kin.moving_jaw_geoms) * 1000, 3),
+            "moving_jaw_clearance_open_mm": round(open_clear * 1000, 2),
+        }
         out["locations"][name] = poses
+    # the most-closed grip, for checking paths with the jaws closed
+    out["gripper"]["grasp"] = min(p["grip"]["q"] for p in out["locations"].values())
     out["paths_checked"] = check_paths(kin, out)
     path.write_text("# Taught poses for the simulated SO-101. Generated; do not edit by hand.\n"
                     + yaml.safe_dump(out, sort_keys=False), encoding="utf-8")

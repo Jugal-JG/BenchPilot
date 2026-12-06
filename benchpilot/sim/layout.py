@@ -59,8 +59,22 @@ ARM_BASE_Z = 0.15
 HOTEL_CENTER = (0.05, 0.22)  # top nest of the plate hotel, to the arm's front-left
 HOTEL_SEAT_Z = 0.060  # top of the hotel's top shelf
 READER_TRAY_OPEN = (0.05, -0.22)  # tray nest when the tray is slid out, to the arm's front-right
-READER_TRAY_TRAVEL = 0.11  # how far the tray slides in to close
 READER_SEAT_Z = 0.040
+# The reader's housing (the green box) sits behind the open tray, further along -y. With the tray
+# open, the plate's far edge is at y = -0.263 and, while placing the plate there, the arm's moving
+# jaw reaches y = -0.296 (it closes across the plate's short side, which points at the housing).
+# Milestone 5 review: the housing's front used to be at y = -0.26, so the jaw went 36 mm into it.
+READER_FRONT_Y = -0.32  # front face of the housing: ~24 mm clear of the jaw's furthest reach
+READER_DEPTH = 0.16  # front face to back face
+READER_HALF_X = 0.09  # half its width (along x)
+READER_H = 0.13  # height
+# The housing is hollow behind a front slot that the tray (with the plate on it) slides into.
+READER_SLOT_HALF_X = 0.075  # the tray and its clips are 0.068 wide each side of centre: 7 mm room
+READER_SLOT_Z = (0.028, 0.066)  # tray underside 0.036, plate top 0.054: 8 mm below, 12 mm above
+READER_BACK_T = 0.02  # back wall thickness
+# How far the tray slides in to close: far enough that the whole plate is inside the housing
+# (closed, the plate's near edge is 17 mm behind the front face). Was 0.11 before the housing moved back.
+READER_TRAY_TRAVEL = 0.16
 
 
 def deck_to_world(dx_mm: float, dy_mm: float) -> tuple[float, float]:

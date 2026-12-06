@@ -27,6 +27,10 @@ def _print_report(rep) -> None:
         print(f"  placed at {p.nest:<11}: off by {p.dist_mm:.2f} mm ({frame}: {p.dx_mm:+.2f}, {p.dy_mm:+.2f} mm), "
               f"height {p.dz_mm:+.2f} mm, turned {p.yaw_deg:+.2f} deg")
     print(f"  arm touched the bench: {_hits(rep.arm_hits)}")
+    grip = ", ".join(f"{k} {v:.2f} mm" for k, v in rep.grip_overlap_mm.items())
+    print(f"  jaws pressed into the plate when gripping (at most 0.5 mm is fine): {grip}")
+    if rep.clearance_checked:
+        print(f"  deepest any arm part went into a bench part, drawn-only parts included: {_hits(rep.clearance_mm)}")
     print(f"  carried plate touched the bench: {_hits(rep.plate_hits)}")
     print(f"  plate pressed into a nest while being set down: {_hits(rep.landing_hits)}")
     print(f"  final plate location: {rep.final_location}")
@@ -45,6 +49,8 @@ def main(argv: list[str] | None = None) -> int:
     r = sub.add_parser("run", help="run the plate cycle")
     r.add_argument("--headless", action="store_true", help="no window (the only mode for 'run')")
     r.add_argument("--snapshots", metavar="DIR", help="save a PNG at each stop into DIR")
+    r.add_argument("--clearance", action="store_true",
+                   help="every physics step, measure how deep any arm part goes into any bench part (~20 s)")
     sub.add_parser("view", help="run the plate cycle in the MuJoCo viewer")
     x = sub.add_parser("xml", help="write the assembled bench model to an MJCF file")
     x.add_argument("path")
@@ -62,7 +68,11 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  {loc:<11} {kind:<8} position error {p['position_error_mm']:.3f} mm, "
                       f"tilt {p['tilt_deg']:.2f} deg, jaw angle error {p['jaw_yaw_error_deg']:+.2f} deg")
         g = out["gripper"]
-        print(f"  gripper: open {g['open_gap_mm']} mm, grasp {g['grasp_gap_mm']} mm between jaw tips")
+        print(f"  gripper: open {g['open_gap_mm']} mm between jaw tips")
+        for loc, poses in out["locations"].items():
+            gr = poses["grip"]
+            print(f"  {loc:<11} grip: fixed jaw {gr['fixed_jaw_clearance_mm']:.2f} mm from the plate, moving jaw "
+                  f"told to squeeze {gr['moving_jaw_squeeze_mm']:.2f} mm past touching")
         return 0
 
     if a.cmd == "xml":
@@ -83,7 +93,7 @@ def main(argv: list[str] | None = None) -> int:
 
             out_dir = Path(a.snapshots)
             out_dir.mkdir(parents=True, exist_ok=True)
-            bench = Bench()
+            bench = Bench(check_clearance=a.clearance)
             renderer = mujoco.Renderer(bench.m, 720, 960)
             count = [0]
 
@@ -95,7 +105,7 @@ def main(argv: list[str] | None = None) -> int:
                     write_png(path, renderer.render())
                 print(f"  snapshot: {out_dir / f'{count[0]}_{label}_*.png'}  (plate at {bench.plate_location()})")
         else:
-            bench = Bench()
+            bench = Bench(check_clearance=a.clearance)
         try:
             rep = bench.run_cycle(on_stop)
         except BenchError as e:

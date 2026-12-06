@@ -23,6 +23,7 @@ is a numbered position on the OT-2's work surface.
 - [x] **Milestone 3**: OT-2 protocol run by Opentrons' simulator; reader checks the volume in every well
 - [x] **Milestone 4**: MuJoCo bench: the SO-101 arm moves the plate hotel -> OT-2 slot 1 -> reader -> hotel
 - [x] **Milestone 5**: MuJoCo arm wired in as a driver, with a zone lock around the OT-2, a grasp check, faults as physics, and wells tinted by volume
+  (plus a fix round: the jaws no longer sink into the plate and the arm no longer passes through the reader; see "Milestone 5 fixes")
 - [ ] Milestone 6: run report
 - [ ] Milestone 7: ROS 2 version
 
@@ -58,6 +59,8 @@ python -m pytest -v
 :: Milestone 4: the MuJoCo bench on its own, without the orchestrator
 :: no window; prints where the plate went and how far off
 python -m benchpilot.sim run --headless
+:: the same, also checking every physics step that no part of the arm is inside any bench part (about 20 s)
+python -m benchpilot.sim run --headless --clearance
 :: the same, in a 3D window, at real speed (~45 s)
 python -m benchpilot.sim view
 ```
@@ -66,14 +69,14 @@ The plan run prints each event as it happens and ends with a summary like
 this (every number is a simulation number):
 
 ```
-RESULT: DONE in 6.64 s of computer time
+RESULT: DONE in 6.33 s of computer time
 QC:     PASS  (reader_read) 96 wells, expected 100 uL +/- 5%, measured mean 100.1 uL (min 98.3, max 102.0, CV 0.69%), 0 wells out of tolerance
-ARM:          hotel -> ot2_slot_1  off by 0.23 mm (Opentrons deck x/y: +0.22, +0.07 mm), 14.7 s simulated
-ARM:     ot2_slot_1 -> reader_tray off by 0.47 mm (bench x/y: -0.46, -0.08 mm), 12.7 s simulated
-ARM:    reader_tray -> hotel       off by 0.22 mm (bench x/y: +0.01, +0.22 mm), 12.7 s simulated
+ARM:          hotel -> ot2_slot_1  off by 0.26 mm (Opentrons deck x/y: +0.12, -0.23 mm), 14.7 s simulated
+ARM:     ot2_slot_1 -> reader_tray off by 0.34 mm (bench x/y: -0.29, +0.17 mm), 12.7 s simulated
+ARM:    reader_tray -> hotel       off by 0.31 mm (bench x/y: +0.03, -0.30 mm), 12.7 s simulated
 ZONE:   arm inside the OT-2's space for 15.4 s simulated, 0 physics steps of that without the zone lock
 PLATE:  hotel (orchestrator), hotel (MuJoCo physics)
-LOG:    runs\20261206-042024-3b7b9c.jsonl
+LOG:    runs\20261206-051219-6f5c1e.jsonl
 ```
 
 ### The MuJoCo arm in the plan (milestone 5)
@@ -135,6 +138,89 @@ choice). With the 80 uL test protocol the wells are visibly paler.
 plan's arm steps now allow 20 s (they allowed 10 s for the 1-second fake). With
 no window the physics runs much faster than real time (a whole plan takes a few
 seconds); with `--view` it runs at real time x `--speed`.
+
+### Milestone 5 fixes: the jaws in the plate, the arm in the reader
+
+Watching the viewer showed two things that should not happen, and nothing in
+the code had caught them. All numbers here are simulation numbers.
+
+**What was wrong**
+
+- **The jaws went into the plate.** The arm and the plate were set not to
+  collide at all, and the jaws closed to a fixed width taken from the plate's
+  nominal size. So at each pick the moving jaw closed up to 3.7 mm into the
+  plate, and the physics never pushed back.
+- **The arm went into the plate reader.** The reader's green box was drawn
+  only: it had collisions switched off, and its front sat about 3 mm from the
+  edge of the open tray. When the arm set the plate on the tray, its wrist and
+  jaw went up to 36 mm inside the box.
+- **Why the tests missed both.** The collision checks read MuJoCo's contact
+  list, and MuJoCo only lists contacts between parts that are allowed to
+  collide. A part with collisions off can be passed through without any test
+  noticing.
+
+**What changed**
+
+- **The arm and the plate collide.** The jaws now close only until they touch
+  the plate, then squeeze 0.2 mm more for grip. `teach` finds that closing for
+  each place and saves it in `sim/taught_poses.yaml`. It also places the fixed
+  jaw 0.4 mm from the plate's side, so it doesn't scrape it on the way down.
+  The plate and the jaws use stiffer contacts, so a full squeeze sinks in less
+  than 1 mm instead of about 1.5 mm.
+- **Weld carry stays.** Once the jaws touch and the grasp check passes, the
+  plate is still locked to the gripper for the carry, as before. Holding a
+  plate by friction alone is still not simulated.
+- **The reader is a solid, hollow box** (base, roof, two sides and a back) with
+  an open slot at the front for the tray. Every part of it collides. It moved
+  6 cm further from the arm (front face from y = -0.26 m to -0.32 m), so its
+  front is about 24 mm past the furthest the jaws reach when placing. The tray
+  slides 16 cm instead of 11 cm, so the open position (where the arm puts the
+  plate) is unchanged and the closed tray still carries the whole plate inside
+  the box. The hotel, the OT-2 and slot 1 did not move.
+- **Every solid bench part collides now**, including the OT-2's gantry and
+  pipette and the hotel's stored plates. The only drawn-only parts left are the
+  painted deck-slot outlines, which are flat markings. The arm's post is 2.5 mm
+  lower, because the arm's own base mesh reaches 2.4 mm below its mounting point.
+- **A clearance checker** (`benchpilot\sim\clearance.py`) measures how deeply
+  any two parts overlap from their shapes, whether or not they are allowed to
+  collide. `run --clearance` uses it at every physics step and prints the
+  deepest overlap; the tests use it too.
+
+**New tests** (in `tests\test_sim_bench.py`)
+
+- At each pick, the jaws touch the plate but go in no more than 0.5 mm.
+- Over a full cycle, no part of the arm, drawn or collision shape, goes more
+  than 0.5 mm into any bench part, drawn-only parts included.
+- With the plate exactly in its nest, the taught closing touches without sinking in.
+- Closing the jaws to the old fixed width now stops at the plate instead of passing through it.
+- Every solid bench part collides; the reader is at least 15 mm clear of the arm at the reader stop.
+- The closed tray carries the plate into the reader without touching it.
+
+Each bug was put back on purpose to check these tests catch it:
+
+| Bug put back | Tests that fail |
+|---|---|
+| reader box at its old place, collisions off (the original bug) | the full-cycle clearance test (arm 32 mm inside the reader roof), the reader-clearance test, the collidable-parts test |
+| reader box collisions off only | the collidable-parts test |
+| reader box at its old place, collisions on | the reader-clearance test and the full plan (the arm now crashes into it) |
+| arm and plate not colliding | the pass-through test, the collidable-parts test |
+| jaws closing to the old fixed width | the jaw-overlap test, the full plan, slot-1 placement, the no-crash test |
+
+**Results after the fix** (simulation numbers): the jaws go into the plate by
+0.13 mm at the hotel, 0.07 mm at slot 1 and 0.10 mm at the reader (at most
+0.13 mm over a whole cycle). No arm part goes into any bench part over a cycle.
+The plate ends off by 0.26 mm at slot 1, 0.34 mm at the reader and 0.21 to
+0.31 mm at the hotel.
+
+**Still simplified**
+
+- The plate is carried by a weld, not by friction.
+- The clearance check tests a mesh's corners (vertices) only, so a sharp box
+  corner poking into the middle of a big mesh face could be missed. The meshes
+  are dense and the bench parts are flat boxes, so this does not matter at the
+  0.5 mm the tests allow.
+- MuJoCo's default "all joints at zero" pose would put the jaw inside the OT-2's
+  gantry. The code never uses it: the bench always starts at the arm's home pose.
 
 ### The OT-2 protocol and the volume check (milestone 3)
 
@@ -207,8 +293,9 @@ one with where it came from):
   drawn from Opentrons' own deck definition; slot 1 (blue) has corner clips.
   The OT-2's gantry and pipette are just shapes; they don't move.
 - **The hotel**: a short rack of shelves; the arm uses the top one.
-- **The reader**: a box with a tray that slides out to take the plate and in
-  to "read" it.
+- **The reader**: a hollow box with a slot at the front and a tray that
+  slides out 16 cm to take the plate and back in to "read" it. Every part of it
+  collides (see "Milestone 5 fixes").
 
 How the arm knows where to go (**taught poses**). On a real robot a person
 jogs the arm to each place and saves the joint angles. Here
@@ -219,8 +306,8 @@ Every turn between places happens with the arm **tucked** in close, which
 keeps the arm and the plate clear of the OT-2's walls.
 
 How the plate is carried (**weld carry**). Real fingers hold a plate by
-friction, which is hard to simulate reliably. So when the jaws close, the
-code first checks the plate is really between them (the **grasp check**), then
+friction, which is hard to simulate reliably. So the jaws close until they
+touch the plate (plus a 0.2 mm squeeze), the code checks the plate is really between them (the **grasp check**), and only then
 switches on a "weld" that locks the plate to the gripper. When the plate is
 set down, the weld is switched off and the plate rests in its clips by itself.
 
@@ -233,13 +320,14 @@ OT-2 agree on where the plate is.
 A headless run prints something like this (simulation numbers):
 
 ```
-  placed at ot2_slot_1 : off by 0.23 mm (Opentrons deck x/y: +0.22, +0.07 mm), height -0.11 mm, turned +0.46 deg
+  placed at ot2_slot_1 : off by 0.26 mm (Opentrons deck x/y: +0.12, -0.22 mm), height -0.06 mm, turned +0.56 deg
   arm touched the bench: no
+  jaws pressed into the plate when gripping (at most 0.5 mm is fine): hotel 0.13 mm, ot2_slot_1 0.07 mm, reader_tray 0.10 mm
   final plate location: hotel
-  44.1 s simulated in 0.3 s of computer time
+  44.1 s simulated in 0.2 s of computer time
 ```
 
-"Off by 0.23 mm" is the distance between the plate's centre and slot 1's
+"Off by 0.26 mm" is the distance between the plate's centre and slot 1's
 centre after the arm lets go, inside the physics model. It comes from the arm
 sagging slightly under gravity and the plate settling into its clips. It says
 nothing about how accurate a real SO-101 would be (real ones are far less exact).
@@ -457,7 +545,7 @@ benchpilot/
                              plate that isn't where the step says it is. Also the ZoneLock the arm
                              and the OT-2 share (milestone 5).
     sim/                     milestone 4: the MuJoCo bench
-      __main__.py            the command line: teach, run --headless [--snapshots DIR], view, xml
+      __main__.py            the command line: teach, run --headless [--snapshots DIR] [--clearance], view, xml
       layout.py              every bench measurement in one place, each tagged [opentrons] (from
                              Opentrons' definitions), [plan] (from the plan), [approx] (rough real-life
                              size) or [layout] (our choice). Reads slot positions from Opentrons' deck
@@ -470,6 +558,8 @@ benchpilot/
       bench.py               runs the physics: smooth moves between taught poses, grasp check, weld
                              carry, the reader tray, reading the plate's location from the physics,
                              measuring placement error, and watching for collisions
+      clearance.py           measures how deeply two parts overlap from their shapes, even parts that
+                             are not allowed to collide (the overlap tests and run --clearance use it)
       png.py                 saves a rendered picture as a PNG file (no extra packages needed)
 
   tests/
@@ -490,7 +580,10 @@ benchpilot/
                              error under 1 mm; no collisions; names, slot and plate size agree with the
                              orchestrator and Opentrons; taught poses still fit the layout; the grasp
                              check refuses an empty nest; a dropped plate reads as "floor"; nudging
-                             the plate +1 mm along a deck axis reports +1 mm on that axis
+                             the plate +1 mm along a deck axis reports +1 mm on that axis.
+                             Milestone 5 fixes: the jaws touch the plate but go in at most 0.5 mm;
+                             no arm part goes into any bench part over a cycle; every solid part
+                             collides; the reader is clear of the arm; the jaws can't pass through
     test_mujoco_arm.py       milestone 5: the whole plan runs DONE on the MuJoCo arm with both sims
                              agreeing on the plate; each fault as physics; the zone lock (arm and
                              OT-2 can't both hold it, every move takes it, the monitor catches a

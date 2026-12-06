@@ -23,6 +23,19 @@ the plate to the gripper. This is a simplification: real fingers hold a plate by
 friction, which is hard to simulate reliably. The grasp check (is the plate
 really between the jaws?) runs BEFORE the weld is switched on, so the weld can
 never pick up a plate that is not there.
+
+Milestone 5 review fixes (what was wrong in the viewer):
+  * The jaws now touch the plate instead of sinking 3.7 mm into it: the arm and
+    the plate collide, the fixed jaw stops 0.4 mm short of the plate's side, and the
+    moving jaw is told to close 0.2 mm past touching (kinematics.py). Right after the
+    jaws close, the deepest arm-plate overlap is measured (report.grip_overlap_mm).
+  * The plate reader's housing is solid and moved back, so the arm no longer reaches
+    into it (layout.py, scene.py). `check_clearance=True` measures, every physics step,
+    how deep any part of the arm (drawn or collision shape) is inside any bench part,
+    collidable or not (clearance.py), into report.clearance_mm.
+What is still simplified: the carry is a weld, not friction; the gripper's squeeze
+is whatever its position motor gives, not a measured grip force; the arm's own
+collision shapes are MuJoCo Menagerie's simple stand-ins for the drawn parts.
 """
 
 from __future__ import annotations
@@ -37,6 +50,7 @@ import numpy as np
 
 from ..drivers import world as W
 from . import layout as L
+from .clearance import geom_label, overlaps
 from .kinematics import ARM_JOINTS, GRIPPER, load_poses
 from .scene import ARM, build_model
 
@@ -108,6 +122,14 @@ class CycleReport:
     # inside the OT-2's working space, and how many of those happened WITHOUT the arm holding the lock.
     zone_steps_inside: int = 0
     zone_violations: int = 0
+    # deepest overlap (mm) between any part of the arm and the plate right after the jaws close,
+    # before the weld goes on, per place the plate was picked from
+    grip_overlap_mm: dict[str, float] = field(default_factory=dict)
+    # only with Bench(check_clearance=True): deepest overlap (mm) of any arm part with each bench
+    # part (collidable or drawn-only) over the whole run, and with the plate at any time
+    clearance_mm: dict[str, float] = field(default_factory=dict)
+    plate_overlap_mm: float = 0.0
+    clearance_checked: bool = False
 
 
 def _yaw_of(quat: np.ndarray) -> float:
@@ -125,12 +147,14 @@ class Bench:
     def __init__(self, poses: dict | None = None, on_step: Callable[[], None] | None = None,
                  realtime: bool = False, *, speed: float | None = None, start: str = "home",
                  should_stop: Callable[[], bool] | None = None,
-                 zone_holder: Callable[[], str | None] | None = None, zone_owner: str = "arm") -> None:
+                 zone_holder: Callable[[], str | None] | None = None, zone_owner: str = "arm",
+                 check_clearance: bool = False) -> None:
         """realtime/speed: run at `speed` x real time (realtime=True means speed 1); otherwise
         as fast as the computer can. start: "home" (facing the OT-2, milestone 4) or "park".
         should_stop: checked every physics step; True raises BenchAborted.
         zone_holder: if given, every step checks whether the arm is inside the OT-2's working
-        space and whether `zone_holder()` was `zone_owner` at that moment."""
+        space and whether `zone_holder()` was `zone_owner` at that moment.
+        check_clearance: measure arm-vs-bench and arm-vs-plate overlaps every step (slower)."""
         self.m = build_model()
         self.d = mujoco.MjData(self.m)
         self.poses = poses or load_poses()
@@ -140,6 +164,7 @@ class Bench:
         self.should_stop = should_stop
         self.zone_holder = zone_holder
         self.zone_owner = zone_owner
+        self.check_clearance = check_clearance
         self._pace: tuple[float, float] | None = None  # (wall time, sim time) reference for real-time pacing
         self.dt = self.m.opt.timestep
         self.arm_act = [self.m.actuator(j).id for j in ARM_JOINTS]
@@ -159,6 +184,15 @@ class Bench:
         self._scratch = mujoco.MjData(self.m)  # for checking paths without moving anything
         self.zone_lo, self.zone_hi = (np.array(c) for c in L.ot2_zone())
         self.floor_geom = self.m.geom("floor").id
+        arm_bodies = {self.m.body(n).id for n in ("base", "shoulder", "upper_arm", "lower_arm", "wrist",
+                                                   "gripper", "camera_mount", "moving_jaw_so101_v1")}
+        bench_bodies = {self.m.body(n).id for n in ("world", "ot2", "hotel", "reader", "reader_tray")}
+        body = self.m.geom_bodyid
+        self.all_arm_geoms = [g for g in range(self.m.ngeom) if body[g] in arm_bodies]  # drawn ones too
+        base = self.m.body("base").id  # bolted to the post: checked once at the start, not every step
+        self.moving_arm_geoms = [g for g in self.all_arm_geoms if body[g] != base]
+        self.bench_geoms = [g for g in range(self.m.ngeom) if body[g] in bench_bodies]
+        self.plate_geom = self.m.geom("plate_body").id
         self.well_geoms = {name[5:]: i for i in range(self.m.ngeom)
                            if (name := self.m.geom(i).name).startswith("well_")}
         self.report = CycleReport()
@@ -178,7 +212,9 @@ class Bench:
         self.d.ctrl[self.grip_act] = g
         self.d.eq_active[self.carry] = 0
         mujoco.mj_forward(self.m, self.d)
-        self.report = CycleReport()
+        self.report = CycleReport(clearance_checked=self.check_clearance)
+        if self.check_clearance:
+            self._watch_clearance(self.all_arm_geoms)  # includes the arm's base, which never moves
         self._run(0.5)  # let the plate settle into the hotel
 
     def _run(self, seconds: float) -> None:
@@ -188,6 +224,8 @@ class Bench:
                 raise BenchAborted("stopped mid-move")
             mujoco.mj_step(self.m, self.d)
             self._watch_contacts()
+            if self.check_clearance:
+                self._watch_clearance()
             if self.zone_holder is not None:
                 self._watch_zone()
             if self.on_step:
@@ -255,6 +293,18 @@ class Bench:
             if self.zone_holder() != self.zone_owner:
                 self.report.zone_violations += 1
 
+    def arm_plate_overlap(self) -> float:
+        """Deepest overlap (m) between any part of the arm, drawn or collision shape, and the plate."""
+        hits = overlaps(self.m, self.d, self.all_arm_geoms, [self.plate_geom])
+        return hits[0][0] if hits else 0.0
+
+    def _watch_clearance(self, geoms: list[int] | None = None) -> None:
+        r = self.report
+        for depth, _a, b in overlaps(self.m, self.d, geoms or self.moving_arm_geoms, self.bench_geoms):
+            name = geom_label(self.m, b)
+            r.clearance_mm[name] = max(r.clearance_mm.get(name, 0.0), depth * 1000)
+        r.plate_overlap_mm = max(r.plate_overlap_mm, self.arm_plate_overlap() * 1000)
+
     def _watch_contacts(self) -> None:
         """Record any overlap between the arm and the bench, and between a carried plate and the bench."""
         m, d = self.m, self.d
@@ -266,6 +316,8 @@ class Bench:
             g1, g2 = c.geom1, c.geom2
             a1, a2 = self.is_arm[g1], self.is_arm[g2]
             if a1 != a2:
+                if self.plate_body in (m.geom_bodyid[g1], m.geom_bodyid[g2]):
+                    continue  # the jaws touching the plate: that is the grip (see grip_overlap_mm)
                 other = m.geom(g2 if a1 else g1).name or "?"
                 self.report.arm_hits[other] = max(self.report.arm_hits.get(other, 0.0), -c.dist * 1000)
             elif carrying and self.plate_body in (m.geom_bodyid[g1], m.geom_bodyid[g2]):
@@ -297,6 +349,10 @@ class Bench:
 
     def pose(self, location: str, kind: str) -> list[float]:
         return self.poses["locations"][location][kind]["q"]
+
+    def grip(self, location: str) -> float:
+        """The gripper angle that closes the jaws on a plate at this location (taught per place)."""
+        return self.poses["locations"][location]["grip"]["q"]
 
     def set_gripper(self, angle: float, duration: float = GRIP_S) -> None:
         self.move_to(self.d.ctrl[self.arm_act].copy(), gripper=angle, duration=duration)
@@ -395,7 +451,8 @@ class Bench:
         self.move_to(self.pose(src, "tuck"), gripper=g["open"])
         self.move_to(self.pose(src, "above"), gripper=g["open"])
         self.move_to(self.pose(src, "grasp"), duration=FINE_S)
-        self.set_gripper(g["grasp"])
+        self.set_gripper(self.grip(src))
+        self.report.grip_overlap_mm[src] = round(self.arm_plate_overlap() * 1000, 3)
         self.grasp_check()
         self.weld_on()
         self.move_to(self.pose(src, "above"), duration=FINE_S)
@@ -447,8 +504,11 @@ class Bench:
         self.move_to(q0 + fraction * (q1 - q0), duration=CARRY_TURN_S * fraction)
 
     def drop(self) -> str:
-        """Let go of a carried plate (weld off), let it fall and settle; return where it ended up."""
+        """Let go of a carried plate (weld off, jaws snap open), let it fall and settle;
+        return where it ended up. The jaws must open: they touch the plate, and friction
+        alone could otherwise hold it."""
         self.weld_off()
+        self.d.ctrl[self.grip_act] = self.poses["gripper"]["open"]
         self._run(DROP_FALL_S)
         return self.plate_location()
 

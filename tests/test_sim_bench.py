@@ -17,13 +17,17 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # How far off a placement may be and still count as good (simulation bound, chosen for this test).
 MAX_PLACEMENT_MM = 1.0
+# How deep one part may sit inside another and still count as "touching, not overlapping"
+# (simulation bound: soft contacts in MuJoCo always overlap a little when they press).
+MAX_OVERLAP_MM = 0.5
 
 
 @pytest.fixture(scope="module")
 def cycle():
-    """Run the whole hotel -> OT-2 slot 1 -> reader -> hotel cycle once, headless."""
+    """Run the whole hotel -> OT-2 slot 1 -> reader -> hotel cycle once, headless, measuring every
+    physics step how deep any arm part sits in any bench part (about 20 s)."""
     stops = []
-    bench = Bench()
+    bench = Bench(check_clearance=True)
     report = bench.run_cycle(on_stop=lambda label: stops.append((label, bench.plate_location())))
     return bench, report, stops
 
@@ -81,26 +85,33 @@ def test_plate_was_not_scaled_because_the_gripper_is_wide_enough():
 
 
 def test_bench_model_builds_and_nothing_overlaps_at_rest():
-    import mujoco
+    """The bench as a run starts it: arm at home, plate settled in the hotel. (MuJoCo's own zero
+    pose, arm stretched straight out, is never used: it would reach into the OT-2's gantry.)"""
+    from benchpilot.sim.clearance import overlaps
 
-    m = build_model()
-    d = mujoco.MjData(m)
-    mujoco.mj_forward(m, d)
+    bench = Bench()
+    m, d = bench.m, bench.d
     arm = m.geom_contype == 1
-    overlaps = [i for i in range(d.ncon) if d.contact[i].dist < -0.0005 and (arm[d.contact[i].geom1] or arm[d.contact[i].geom2])]
-    assert overlaps == []
+    deep = [i for i in range(d.ncon) if d.contact[i].dist < -0.0005 and (arm[d.contact[i].geom1] or arm[d.contact[i].geom2])]
+    assert deep == []
+    assert overlaps(m, d, bench.all_arm_geoms, bench.bench_geoms, tol=0.0005) == []
 
 
 def test_taught_poses_still_fit_the_layout():
     """Catches a stale sim/taught_poses.yaml after someone moves the bench."""
     kin = K.ArmKinematics()
     poses = K.load_poses()
-    grasp = poses["gripper"]["grasp"]
+    ref = poses["gripper"]["reference"]
     for name, nest in L.nests().items():
         for kind, dz in (("grasp", K.GRASP_HEIGHT), ("above", K.GRASP_HEIGHT + K.ABOVE_HEIGHT)):
-            f = kin.fk(poses["locations"][name][kind]["q"], grasp)
-            err = np.linalg.norm(f["tcp"] - np.array([nest.x, nest.y, nest.seat_z + dz]))
+            p = poses["locations"][name][kind]
+            f = kin.fk(p["q"], ref)
+            err = np.linalg.norm(f["tcp"] - np.array(p["target_m"]))
             assert err < 0.0005, f"{name} {kind}: {err * 1000:.2f} mm off - run  python -m benchpilot.sim teach"
+            # the target is the nest, slid sideways by at most a few mm to set the fixed jaw's clearance
+            side = math.hypot(p["target_m"][0] - nest.x, p["target_m"][1] - nest.y)
+            assert side < 0.003, f"{name} {kind}: target {side * 1000:.2f} mm from the nest - re-teach"
+            assert p["target_m"][2] == pytest.approx(nest.seat_z + dz, abs=1e-5)
             assert f["approach"][2] < -0.99  # pointing (almost) straight down
 
 
@@ -140,6 +151,121 @@ def test_nothing_crashes_into_the_bench(cycle):
     assert report.plate_hits == {}
 
 
+# --- milestone 5 review: the two bugs seen in the viewer -------------------------------------------
+# 1. the jaws closed 3.7 mm into the plate (the arm and the plate did not collide)
+# 2. the arm went 36 mm into the plate reader's housing (drawn-only, so no contact ever reported it)
+
+
+def test_no_part_of_the_arm_enters_any_bench_part_during_a_cycle(cycle):
+    """Every physics step of a full cycle: every arm part (drawn meshes and collision shapes)
+    against every bench part, collidable or drawn-only. Would have caught bug 2 (36 mm)."""
+    bench, report, _ = cycle
+    assert bench.check_clearance
+    drawn_only = [g for g in bench.bench_geoms if bench.m.geom_contype[g] == 0]
+    assert drawn_only, "the check must include drawn-only bench parts"
+    deep = {part: mm for part, mm in report.clearance_mm.items() if mm > MAX_OVERLAP_MM}
+    assert deep == {}, f"arm inside bench parts (mm, simulation): {deep}"
+
+
+def test_jaws_touch_the_plate_without_sinking_in_when_gripping(cycle):
+    """In the physics, right after the jaws close at each place and before the weld goes on:
+    the jaws touch the plate (some overlap: they press) but no arm part is more than 0.5 mm in.
+    Would have caught bug 1 (3.7 mm)."""
+    _bench, report, _ = cycle
+    assert set(report.grip_overlap_mm) == {W.HOTEL, W.OT2_SLOT_1, W.READER_TRAY}
+    for place, mm in report.grip_overlap_mm.items():
+        assert 0.0 < mm <= MAX_OVERLAP_MM, (place, mm)
+    assert report.plate_overlap_mm <= MAX_OVERLAP_MM  # at any time, carrying included
+
+
+def test_taught_grip_touches_without_sinking_in_with_the_plate_exactly_in_its_nest():
+    """The same check without physics: arm at each taught grasp pose, jaws at the taught grip,
+    plate exactly in its nest."""
+    from benchpilot.sim.clearance import overlaps
+
+    kin = K.ArmKinematics()
+    poses = K.load_poses()
+    arm = kin.moving_jaw_geoms + kin.fixed_side_geoms
+    for name, nest in L.nests().items():
+        loc = poses["locations"][name]
+        kin.pose_with_plate(loc["grasp"]["q"], loc["grip"]["q"], nest)
+        hits = overlaps(kin.m, kin.d, arm, [kin.plate_geom])
+        deepest = hits[0][0] * 1000 if hits else 0.0
+        assert deepest <= MAX_OVERLAP_MM, (name, deepest)
+        assert kin.clearance_to_plate(kin.moving_jaw_geoms) < 0.0  # the moving jaw does reach the plate
+        assert 0.0 < kin.clearance_to_plate(kin.fixed_side_geoms) < 0.001  # fixed jaw just outside it
+        # and with the jaws open, the moving jaw is well clear (room to come down around the plate)
+        kin.pose_with_plate(loc["grasp"]["q"], poses["gripper"]["open"], nest)
+        assert kin.clearance_to_plate(kin.moving_jaw_geoms) > 0.010
+
+
+def test_jaws_cannot_pass_through_the_plate():
+    """The arm and the plate collide: told to close to the old setting (jaw tips at the plate's
+    nominal width, 3.7 mm too far), the jaw pushes on the plate instead of passing through it."""
+    bench = Bench()
+    g = bench.poses["gripper"]
+    bench.move_to(bench.pose(W.HOTEL, "tuck"), gripper=g["open"])
+    bench.move_to(bench.pose(W.HOTEL, "above"))
+    bench.move_to(bench.pose(W.HOTEL, "grasp"))
+    bench.set_gripper(g["reference"])
+    bench._run(0.3)
+    assert bench.arm_plate_overlap() * 1000 < 1.0  # was 3.7 mm with no arm-plate contact
+    assert bench.plate_location() == W.HOTEL  # pushed a little, still in its clips
+
+
+def test_every_solid_bench_part_is_collidable():
+    """Only parts with a stated reason may be drawn-only (scene.py's docstring lists them)."""
+    m = build_model()
+    bench_bodies = {"world", "ot2", "hotel", "reader", "reader_tray"}
+    drawn_only = [m.geom(g).name for g in range(m.ngeom)
+                  if m.body(m.geom_bodyid[g]).name in bench_bodies and m.geom_contype[g] == 0]
+    assert all(n.startswith("deck_slot_") for n in drawn_only), drawn_only  # painted slot outlines
+    housing = [m.geom(g) for g in range(m.ngeom) if m.geom(g).name.startswith("reader_housing")]
+    assert len(housing) == 5 and all(g.contype and g.conaffinity for g in housing)
+    # the arm's collision shapes and the plate collide (contype of one meets conaffinity of the other)
+    plate, jaw = m.geom("plate_body"), m.geom("moving_jaw_box2")
+    assert (plate.contype & jaw.conaffinity) or (jaw.contype & plate.conaffinity)
+
+
+def test_reader_housing_is_clear_of_the_arm_at_the_reader():
+    """Quick check of bug 2 without physics: at the reader's grasp pose, jaws open or closed, the
+    nearest arm part is at least 15 mm from the housing (simulation bound)."""
+    from benchpilot.sim.clearance import signed_distance
+
+    kin = K.ArmKinematics()
+    poses = K.load_poses()
+    loc, nest = poses["locations"][W.READER_TRAY], L.nests()[W.READER_TRAY]
+    housing = [g for g in range(kin.m.ngeom) if kin.m.geom(g).name.startswith("reader_housing")]
+    for grip in (poses["gripper"]["open"], loc["grip"]["q"]):
+        for kind in ("grasp", "above"):
+            kin.pose_with_plate(loc[kind]["q"], grip, nest)
+            gap = min(signed_distance(kin.m, kin.d, a, h)
+                      for a in kin.moving_jaw_geoms + kin.fixed_side_geoms for h in housing)
+            assert gap > 0.015, (kind, grip, gap)
+
+
+def test_closed_tray_carries_the_plate_into_the_housing_without_overlap(cycle):
+    """With the tray in, the plate sits inside the housing's slot, not in solid geometry."""
+    import mujoco
+
+    from benchpilot.sim.clearance import overlaps
+
+    bench = Bench()
+    bench.set_tray(closed=True)  # empty tray first: it must not overlap the housing either
+    tray = [g for g in range(bench.m.ngeom) if bench.m.geom_bodyid[g] == bench.tray_body]
+    housing = [g for g in bench.bench_geoms if bench.m.geom(g).name.startswith("reader_housing")]
+    assert overlaps(bench.m, bench.d, tray, housing) == []
+    # now a plate on the closed tray
+    n = bench.nest_now(W.READER_TRAY)
+    adr = bench.m.joint("plate_free").qposadr[0]
+    bench.d.qpos[adr:adr + 3] = [n.x, n.y, n.plate_center_z]
+    bench.d.qpos[adr + 3:adr + 7] = [math.cos(n.yaw / 2), 0, 0, math.sin(n.yaw / 2)]
+    mujoco.mj_forward(bench.m, bench.d)
+    assert overlaps(bench.m, bench.d, [bench.plate_geom], housing) == []
+    # and the whole plate is behind the housing's front face (inside the reader)
+    assert n.y + L.PLATE_Y / 2 < L.READER_FRONT_Y
+
+
 def test_plate_location_reads_floor_when_dropped():
     bench = Bench()
     import mujoco
@@ -174,7 +300,7 @@ def test_weld_switch_on_does_not_move_the_plate():
     bench.move_to(bench.pose(W.HOTEL, "tuck"), gripper=g["open"])
     bench.move_to(bench.pose(W.HOTEL, "above"))
     bench.move_to(bench.pose(W.HOTEL, "grasp"))
-    bench.set_gripper(g["grasp"])
+    bench.set_gripper(bench.grip(W.HOTEL))
     before = bench.d.xpos[bench.plate_body].copy()
     bench.weld_on()
     bench._run(0.2)

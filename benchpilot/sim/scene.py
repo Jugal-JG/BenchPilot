@@ -7,8 +7,18 @@ tray, and the 96-well plate itself (a free body with 96 well markers).
 
 Collision groups (MuJoCo contype/conaffinity bits):
   bit 1: the arm.   bit 2: the plate.   the bench collides with both.
-  The arm and the plate do NOT collide with each other: the plate is carried by
-  a weld constraint ("weld carry"), not by friction between the jaws.
+  The arm and the plate collide too (milestone 5 review): the jaws close until they
+  touch the plate's sides, so the drawn jaws no longer sink into the plate. While the
+  plate is carried, a weld constraint still holds it to the gripper ("weld carry"):
+  holding a plate by friction alone is hard to simulate reliably.
+
+Every part that would be solid in reality is collidable. Parts that stay drawn-only
+(contype 0), each with its reason:
+  * deck_slot_*: the slot outlines painted on the OT-2 deck, not raised parts
+  * well_*: the 96 well markers on top of the plate; the plate's box is its solid shape
+  * the arm's drawn meshes (group 2): the arm collides with its own simpler shapes
+    (boxes, spheres and two convex jaw meshes), as in MuJoCo Menagerie's model.
+    The overlap tests (benchpilot/sim/clearance.py) check the drawn meshes as well.
 """
 
 from __future__ import annotations
@@ -25,6 +35,10 @@ ROOT = Path(__file__).resolve().parents[2]
 SO101_SCENE = ROOT / "sim" / "menagerie" / "robotstudio_so101" / "scene.xml"
 
 ARM, PLATE, BENCH = 1, 2, 3  # collision bits
+# [layout] contact stiffness for the plate and the jaws: MuJoCo's default (0.02 s) lets a jaw
+# pushing at the gripper's full force sink ~1.5 mm into the plate; 0.01 s (the stiffest that stays
+# stable at the 5 ms physics step) keeps that under 0.5 mm.
+CONTACT_SOLREF = [0.01, 1.0]
 
 GREY = [0.75, 0.76, 0.78, 1]
 DARK = [0.25, 0.27, 0.30, 1]
@@ -72,8 +86,11 @@ def build_spec() -> mujoco.MjSpec:
     spec.geom("floor").contype = BENCH
     spec.geom("floor").conaffinity = BENCH
     spec.body("base").pos = [0, 0, L.ARM_BASE_Z]
-    ped = wb.add_geom(type=mujoco.mjtGeom.mjGEOM_CYLINDER, name="arm_pedestal", pos=[0, 0, L.ARM_BASE_Z / 2 - 0.0005],
-                      size=[0.04, L.ARM_BASE_Z / 2 - 0.0005, 0], rgba=DARK)  # a round post under the arm
+    # a round post under the arm; its top stops just under the arm base's mesh, which reaches
+    # 2.4 mm below the base's own origin
+    ped_top = L.ARM_BASE_Z - 0.0025
+    ped = wb.add_geom(type=mujoco.mjtGeom.mjGEOM_CYLINDER, name="arm_pedestal", pos=[0, 0, ped_top / 2],
+                      size=[0.04, ped_top / 2, 0], rgba=DARK)
     ped.contype = ped.conaffinity = BENCH
 
     # --- OT-2 -----------------------------------------------------------------
@@ -89,8 +106,8 @@ def build_spec() -> mujoco.MjSpec:
     _box(ot2, "ot2_wall_right", (cxe, wy0 + W, L.ENCLOSURE_H / 2), (hx, W, L.ENCLOSURE_H / 2), OT2_FRAME)
     _box(ot2, "ot2_wall_back", (wx1 - W, cye, L.ENCLOSURE_H / 2), (W, hy, L.ENCLOSURE_H / 2), OT2_FRAME)
     _box(ot2, "ot2_roof", (cxe, cye, L.ENCLOSURE_H - W), (hx, hy, W), OT2_FRAME)
-    _box(ot2, "ot2_gantry", (wx0 + 0.25, cye, 0.42), (0.02, hy - 2 * W, 0.02), DARK, bits=0)
-    _box(ot2, "ot2_pipette", (wx0 + 0.25, cye + 0.10, 0.34), (0.025, 0.02, 0.06), DARK, bits=0)
+    _box(ot2, "ot2_gantry", (wx0 + 0.25, cye, 0.42), (0.02, hy - 2 * W, 0.02), DARK)
+    _box(ot2, "ot2_pipette", (wx0 + 0.25, cye + 0.10, 0.34), (0.025, 0.02, 0.06), DARK)
     # every deck slot outlined (visual only), slot labels from Opentrons' deck definition
     for sid, (x0, y0, w, d) in L.ot2_slots().items():
         sx, sy = L.deck_to_world(x0 + w / 2, y0 + d / 2)
@@ -102,22 +119,34 @@ def build_spec() -> mujoco.MjSpec:
     # --- plate hotel: a tower of shelves; the arm uses the open top nest ------------
     hotel = wb.add_body(name="hotel")
     h = L.nests()["hotel"]
-    for k, z in enumerate((0.0, 0.020, 0.040)):  # lower shelves, each with a stored plate (visual)
+    for k, z in enumerate((0.0, 0.020, 0.040)):  # lower shelves, each with a stored plate
         _box(hotel, f"hotel_shelf{k}", (h.x, h.y, z + 0.002), (0.075, 0.050, 0.002), GREY)
     for k, z in enumerate((0.004, 0.024)):
         _box(hotel, f"hotel_stored_plate{k}", (h.x, h.y, z + 0.007), (L.PLATE_X / 2, L.PLATE_Y / 2, 0.007),
-             [0.85, 0.86, 0.9, 1], bits=0)
+             [0.85, 0.86, 0.9, 1])
     for k, (sx, sy) in enumerate([(1, 1), (1, -1), (-1, 1), (-1, -1)]):
         _box(hotel, f"hotel_post{k}", (h.x + sx * 0.073, h.y + sy * 0.048, h.seat_z / 2), (0.003, 0.003, h.seat_z / 2), DARK)
     _box(hotel, "hotel_top", (h.x, h.y, h.seat_z - 0.002), (0.075, 0.050, 0.002), GREY)
     _clips(hotel, "hotel", h.x, h.y, h.seat_z, h.yaw)
 
-    # --- plate reader: housing + a tray that slides along y -------------------------
+    # --- plate reader: a hollow housing with a front slot + a tray that slides along -y into it --
     r = L.nests()["reader_tray"]
     reader = wb.add_body(name="reader")
-    hx_r, hy_r, hz_r = 0.09, 0.10, 0.065
-    housing_cy = r.y - L.READER_TRAY_TRAVEL - 0.03
-    _box(reader, "reader_housing", (r.x, housing_cy, hz_r), (hx_r, hy_r, hz_r), [0.20, 0.35, 0.30, 1], bits=0)
+    green = [0.20, 0.35, 0.30, 1]
+    y0, y1 = L.READER_FRONT_Y - L.READER_DEPTH, L.READER_FRONT_Y  # back face, front face
+    yb = y0 + L.READER_BACK_T  # inner face of the back wall
+    z0, z1 = L.READER_SLOT_Z
+    hx, sx = L.READER_HALF_X, L.READER_SLOT_HALF_X
+
+    def part(name, xa, xb, ya, yb_, za, zb):
+        _box(reader, name, (r.x + (xa + xb) / 2, (ya + yb_) / 2, (za + zb) / 2),
+             ((xb - xa) / 2, (yb_ - ya) / 2, (zb - za) / 2), green)
+
+    part("reader_housing_base", -hx, hx, y0, y1, 0.0, z0)  # below the slot
+    part("reader_housing_top", -hx, hx, y0, y1, z1, L.READER_H)  # above the slot
+    part("reader_housing_left", sx, hx, yb, y1, z0, z1)  # beside the slot (+x side)
+    part("reader_housing_right", -hx, -sx, yb, y1, z0, z1)  # beside the slot (-x side)
+    part("reader_housing_back", -hx, hx, y0, yb, z0, z1)  # behind the slot
     _box(reader, "reader_stand", (r.x, r.y, (r.seat_z - 0.006) / 2), (0.07, 0.05, (r.seat_z - 0.006) / 2), DARK)
     tray = wb.add_body(name="reader_tray", pos=[r.x, r.y, 0])
     j = tray.add_joint(name="reader_tray_slide", type=mujoco.mjtJoint.mjJNT_SLIDE, axis=[0, 1, 0],
@@ -134,6 +163,8 @@ def build_spec() -> mujoco.MjSpec:
     plate = wb.add_body(name="plate", pos=[h.x, h.y, h.plate_center_z + 0.0005], quat=_quat_yaw(h.yaw))
     plate.add_freejoint(name="plate_free")
     g = _box(plate, "plate_body", (0, 0, 0), (L.PLATE_X / 2, L.PLATE_Y / 2, L.PLATE_Z / 2), PLATE_RGBA, bits=PLATE)
+    g.conaffinity = PLATE | ARM  # the plate also touches the arm (the jaws)
+    g.solref = CONTACT_SOLREF
     g.mass = L.PLATE_MASS
     g.friction = [0.8, 0.005, 0.0001]
     for name, (wx, wy, dia) in L.plate_wells().items():
@@ -143,7 +174,10 @@ def build_spec() -> mujoco.MjSpec:
         wg.mass = 0
     plate.add_site(name="plate_center", pos=[0, 0, 0])
 
-    # arm geoms collide only with the bench, not the plate
+    # the tray runs on its slide joint; its parts never need to push on the housing
+    spec.add_exclude(bodyname1="reader", bodyname2="reader_tray")
+
+    # the arm's collision shapes collide with the bench and with the plate
     for geom in spec.geoms:
         if geom.name.startswith(("plate", "well_")) or geom.contype == 0:
             continue
@@ -151,6 +185,8 @@ def build_spec() -> mujoco.MjSpec:
         if body in {"world", "ot2", "hotel", "reader", "reader_tray"}:
             continue
         geom.contype = geom.conaffinity = ARM
+        if body in {"gripper", "moving_jaw_so101_v1"}:
+            geom.solref = CONTACT_SOLREF
 
     # weld carry: holds the plate rigidly to the gripper while switched on
     eq = spec.add_equality(name="carry", type=mujoco.mjtEq.mjEQ_WELD, objtype=mujoco.mjtObj.mjOBJ_BODY,
