@@ -1,0 +1,127 @@
+"""Command line for the MuJoCo bench.  All numbers printed are SIMULATION numbers.
+
+  python -m benchpilot.sim teach               solve the arm's poses -> sim/taught_poses.yaml
+  python -m benchpilot.sim run --headless      run hotel -> OT-2 slot 1 -> reader -> hotel, no window
+  python -m benchpilot.sim run --headless --snapshots runs/sim
+                                               ...and save a picture at every stop
+  python -m benchpilot.sim view                the same cycle in the MuJoCo viewer window
+  python -m benchpilot.sim xml out.xml         save the assembled bench as one MJCF file
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+SIM_NOTE = "(simulation numbers: MuJoCo physics, not a real robot)"
+
+
+def _print_report(rep) -> None:
+    print(f"Cycle finished {SIM_NOTE}")
+    for leg in rep.legs:
+        print(f"  {leg['from']:>11} -> {leg['to']:<11}  plate now at: {leg['location_after']:<11}  "
+              f"took {leg['sim_seconds']:.2f} s simulated")
+    for p in rep.placements:
+        frame = "Opentrons deck x/y" if p.nest == "ot2_slot_1" else "bench x/y"
+        print(f"  placed at {p.nest:<11}: off by {p.dist_mm:.2f} mm ({frame}: {p.dx_mm:+.2f}, {p.dy_mm:+.2f} mm), "
+              f"height {p.dz_mm:+.2f} mm, turned {p.yaw_deg:+.2f} deg")
+    print(f"  arm touched the bench: {_hits(rep.arm_hits)}")
+    print(f"  carried plate touched the bench: {_hits(rep.plate_hits)}")
+    print(f"  plate pressed into a nest while being set down: {_hits(rep.landing_hits)}")
+    print(f"  final plate location: {rep.final_location}")
+    print(f"  {rep.sim_seconds:.1f} s simulated in {rep.wall_seconds:.1f} s of computer time")
+
+
+def _hits(h: dict) -> str:
+    return "no" if not h else ", ".join(f"{k} (overlap {v:.2f} mm)" for k, v in sorted(h.items()))
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="python -m benchpilot.sim", description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("teach", help="solve and save the taught poses")
+    r = sub.add_parser("run", help="run the plate cycle")
+    r.add_argument("--headless", action="store_true", help="no window (the only mode for 'run')")
+    r.add_argument("--snapshots", metavar="DIR", help="save a PNG at each stop into DIR")
+    sub.add_parser("view", help="run the plate cycle in the MuJoCo viewer")
+    x = sub.add_parser("xml", help="write the assembled bench model to an MJCF file")
+    x.add_argument("path")
+    a = ap.parse_args(argv)
+
+    if a.cmd == "teach":
+        from .kinematics import POSES_FILE, teach
+
+        out = teach()
+        print(f"Taught poses saved to {POSES_FILE} {SIM_NOTE}")
+        for loc, poses in out["locations"].items():
+            for kind, p in poses.items():
+                if "position_error_mm" not in p:
+                    continue  # the tucked pose is a fixed arm shape, not solved for a target
+                print(f"  {loc:<11} {kind:<8} position error {p['position_error_mm']:.3f} mm, "
+                      f"tilt {p['tilt_deg']:.2f} deg, jaw angle error {p['jaw_yaw_error_deg']:+.2f} deg")
+        g = out["gripper"]
+        print(f"  gripper: open {g['open_gap_mm']} mm, grasp {g['grasp_gap_mm']} mm between jaw tips")
+        return 0
+
+    if a.cmd == "xml":
+        from .scene import write_xml
+
+        write_xml(Path(a.path))
+        print(f"wrote {a.path}")
+        return 0
+
+    from .bench import Bench, BenchError
+
+    if a.cmd == "run":
+        on_stop = None
+        if a.snapshots:
+            import mujoco
+
+            from .png import write_png
+
+            out_dir = Path(a.snapshots)
+            out_dir.mkdir(parents=True, exist_ok=True)
+            bench = Bench()
+            renderer = mujoco.Renderer(bench.m, 720, 960)
+            count = [0]
+
+            def on_stop(label: str) -> None:
+                count[0] += 1
+                for cam in ("overview", "front"):
+                    renderer.update_scene(bench.d, camera=cam)
+                    path = out_dir / f"{count[0]}_{label}_{cam}.png"
+                    write_png(path, renderer.render())
+                print(f"  snapshot: {out_dir / f'{count[0]}_{label}_*.png'}  (plate at {bench.plate_location()})")
+        else:
+            bench = Bench()
+        try:
+            rep = bench.run_cycle(on_stop)
+        except BenchError as e:
+            print(f"BENCH ERROR: {e}")
+            return 1
+        _print_report(rep)
+        return 0 if rep.final_location == "hotel" else 1
+
+    if a.cmd == "view":
+        import mujoco.viewer
+
+        bench = Bench(realtime=True)
+        with mujoco.viewer.launch_passive(bench.m, bench.d) as viewer:
+            bench.on_step = viewer.sync
+            try:
+                rep = bench.run_cycle()
+                _print_report(rep)
+            except BenchError as e:
+                print(f"BENCH ERROR: {e}")
+                return 1
+            print("Close the viewer window to exit.")
+            while viewer.is_running():
+                bench._run(0.05)
+        return 0
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

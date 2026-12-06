@@ -1,0 +1,67 @@
+# The first BenchPilot plan: move a plate through the workcell and read it.
+#
+# Each step names a machine, an action, optional params, and a timeout.
+# If any step errors or runs past its timeout, the run safe-stops.
+#
+# Machines:  arm = SO-101 robot arm   ot2 = Opentrons OT-2 liquid handler
+#            reader = plate reader    orchestrator = BenchPilot itself
+
+name: water_run
+description: Pipette dyed water into all 96 wells on the OT-2, then check the volumes with the plate reader.
+
+steps:
+  - id: preflight
+    machine: orchestrator
+    action: preflight
+    timeout_s: 10
+    retries: 2          # re-check a machine's status up to 2 more times if it says BUSY
+    retry_delay_s: 1
+    description: Check every machine is present, connected, idle, and can do its planned actions.
+
+  - id: arm_hotel_to_ot2
+    machine: arm
+    action: move_plate
+    params: {source: hotel, destination: ot2_slot_1}
+    timeout_s: 10
+    description: Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.
+
+  - id: ot2_run_protocol
+    machine: ot2
+    action: run_protocol
+    params: {protocol: protocols/water_transfer.py}
+    timeout_s: 30
+    description: OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.
+
+  - id: reader_open_tray
+    machine: reader
+    action: open_tray
+    timeout_s: 5
+    description: Plate reader slides its tray out so the arm can load it.
+
+  - id: arm_ot2_to_reader
+    machine: arm
+    action: move_plate
+    params: {source: ot2_slot_1, destination: reader_tray}
+    timeout_s: 10
+    description: Arm moves the filled plate from the OT-2 onto the reader tray.
+
+  - id: reader_read
+    machine: reader
+    action: read
+    params:
+      wavelength_nm: 600
+      wells: all                # all 96 wells
+      expected_volume_ul: 100   # what the protocol should have put in each well
+      tolerance_pct: 5          # pass if every well is within 5% (95-105 uL)
+      dye_abs_per_cm: 1.0       # strength of the tracer dye in the water (see README)
+    timeout_s: 15
+    retries: 2          # a read is retry-safe: it moves nothing and repeating it changes nothing
+    retry_delay_s: 0.5
+    description: Reader pulls the tray in, measures absorbance, pushes the tray back out, and checks every well's volume.
+
+  - id: arm_reader_to_hotel
+    machine: arm
+    action: move_plate
+    params: {source: reader_tray, destination: hotel}
+    timeout_s: 10
+    description: Arm returns the plate to the hotel. Workcell is back where it started.

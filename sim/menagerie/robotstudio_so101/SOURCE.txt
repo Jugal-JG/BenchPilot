@@ -1,0 +1,1 @@
+﻿Downloaded from https://github.com/google-deepmind/mujoco_menagerie/tree/3abca2e302625cec9429c49806121ea2855cef81/robotstudio_so101 on 2026-12-05. Unmodified. License: see LICENSE.

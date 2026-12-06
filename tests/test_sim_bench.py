@@ -1,0 +1,182 @@
+﻿"""Milestone 4: the MuJoCo bench. Every number checked here is a SIMULATION number."""
+
+import math
+import re
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from benchpilot.drivers import world as W
+from benchpilot.sim import kinematics as K
+from benchpilot.sim import layout as L
+from benchpilot.sim.bench import Bench, BenchError
+from benchpilot.sim.scene import build_model
+
+ROOT = Path(__file__).resolve().parents[1]
+
+# How far off a placement may be and still count as good (simulation bound, chosen for this test).
+MAX_PLACEMENT_MM = 1.0
+
+
+@pytest.fixture(scope="module")
+def cycle():
+    """Run the whole hotel -> OT-2 slot 1 -> reader -> hotel cycle once, headless."""
+    stops = []
+    bench = Bench()
+    report = bench.run_cycle(on_stop=lambda label: stops.append((label, bench.plate_location())))
+    return bench, report, stops
+
+
+# --- consistency with the Opentrons side ------------------------------------------------------
+
+
+def test_location_names_match_the_orchestrator_world():
+    assert set(L.nests()) == {W.HOTEL, W.OT2_SLOT_1, W.READER_TRAY}
+
+
+def test_slot_1_comes_from_the_opentrons_deck_definition():
+    x0, y0, w, d = L.ot2_slots()["1"]
+    assert (x0, y0, w, d) == (0.0, 0.0, 128.0, 86.0)  # Opentrons ot2_standard deck, slot 1
+    assert len(L.ot2_slots()) == 12
+    n = L.nests()[W.OT2_SLOT_1]
+    assert (n.x, n.y) == pytest.approx(L.deck_to_world(64.0, 43.0))
+
+
+def test_protocol_puts_the_plate_in_the_slot_the_arm_uses():
+    src = (ROOT / "protocols" / "water_transfer.py").read_text(encoding="utf-8")
+    m = re.search(r'load_labware\(\s*"([^"]+)"\s*,\s*(\d+)\s*,\s*"assay plate"', src)
+    assert m, "plate load_labware line not found in the protocol"
+    assert m.group(1) == L.PLATE_LOAD_NAME
+    assert m.group(2) == "1"
+
+
+def test_plate_size_matches_opentrons_labware_definition():
+    from opentrons_shared_data.labware import load_definition
+
+    dims = load_definition(L.PLATE_LOAD_NAME, 3)["dimensions"] if _has_v(3) else load_definition(L.PLATE_LOAD_NAME, 2)["dimensions"]
+    assert L.PLATE_X * 1000 == pytest.approx(dims["xDimension"], abs=0.02)
+    assert L.PLATE_Y * 1000 == pytest.approx(dims["yDimension"], abs=0.02)  # plan says 85.48, Opentrons 85.47
+    assert L.PLATE_Z * 1000 == pytest.approx(dims["zDimension"], abs=0.02)
+    assert len(L.plate_wells()) == 96
+
+
+def _has_v(version):
+    from opentrons_shared_data.labware import load_definition
+
+    try:
+        load_definition(L.PLATE_LOAD_NAME, version)
+        return True
+    except Exception:
+        return False
+
+
+def test_plate_was_not_scaled_because_the_gripper_is_wide_enough():
+    kin = K.ArmKinematics()
+    widest = kin.jaw_gap(kin.m.joint("gripper").range[1])
+    assert widest > L.PLATE_Y + K.OPEN_EXTRA  # opens past the plate's short side with room to spare
+
+
+# --- the model and the taught poses ------------------------------------------------------------
+
+
+def test_bench_model_builds_and_nothing_overlaps_at_rest():
+    import mujoco
+
+    m = build_model()
+    d = mujoco.MjData(m)
+    mujoco.mj_forward(m, d)
+    arm = m.geom_contype == 1
+    overlaps = [i for i in range(d.ncon) if d.contact[i].dist < -0.0005 and (arm[d.contact[i].geom1] or arm[d.contact[i].geom2])]
+    assert overlaps == []
+
+
+def test_taught_poses_still_fit_the_layout():
+    """Catches a stale sim/taught_poses.yaml after someone moves the bench."""
+    kin = K.ArmKinematics()
+    poses = K.load_poses()
+    grasp = poses["gripper"]["grasp"]
+    for name, nest in L.nests().items():
+        for kind, dz in (("grasp", K.GRASP_HEIGHT), ("above", K.GRASP_HEIGHT + K.ABOVE_HEIGHT)):
+            f = kin.fk(poses["locations"][name][kind]["q"], grasp)
+            err = np.linalg.norm(f["tcp"] - np.array([nest.x, nest.y, nest.seat_z + dz]))
+            assert err < 0.0005, f"{name} {kind}: {err * 1000:.2f} mm off - run  python -m benchpilot.sim teach"
+            assert f["approach"][2] < -0.99  # pointing (almost) straight down
+
+
+def test_every_arm_path_is_clear_of_the_bench_and_itself():
+    kin = K.ArmKinematics()
+    assert K.check_paths(kin, K.load_poses(), samples=31) == 18  # 6 moves per place x 3 places
+
+
+# --- the cycle ------------------------------------------------------------------------------------
+
+
+def test_cycle_visits_hotel_slot1_reader_hotel_in_order(cycle):
+    _bench, report, stops = cycle
+    assert stops == [("start", W.HOTEL), ("ot2_slot_1", W.OT2_SLOT_1),
+                     ("reader_closed", W.READER_TRAY), ("hotel", W.HOTEL)]
+    assert [(l["from"], l["to"], l["location_after"]) for l in report.legs] == [
+        (W.HOTEL, W.OT2_SLOT_1, W.OT2_SLOT_1),
+        (W.OT2_SLOT_1, W.READER_TRAY, W.READER_TRAY),
+        (W.READER_TRAY, W.HOTEL, W.HOTEL),
+    ]
+    assert report.final_location == W.HOTEL
+
+
+def test_slot_1_placement_error_is_small(cycle):
+    _bench, report, _ = cycle
+    slot1 = next(p for p in report.placements if p.nest == W.OT2_SLOT_1)
+    assert slot1.dist_mm < MAX_PLACEMENT_MM
+    assert abs(slot1.dz_mm) < 0.5  # sitting on the deck, not perched on a clip
+    assert abs(slot1.yaw_deg) < 2.0
+    for p in report.placements:
+        assert p.dist_mm < MAX_PLACEMENT_MM, p
+
+
+def test_nothing_crashes_into_the_bench(cycle):
+    _bench, report, _ = cycle
+    assert report.arm_hits == {}
+    assert report.plate_hits == {}
+
+
+def test_plate_location_reads_floor_when_dropped():
+    bench = Bench()
+    import mujoco
+
+    adr = bench.m.joint("plate_free").qposadr[0]
+    bench.d.qpos[adr:adr + 3] = [0.0, 0.40, 0.2]  # off to the side of everything
+    mujoco.mj_forward(bench.m, bench.d)
+    bench._run(1.0)
+    assert bench.plate_location() == W.FLOOR
+
+
+def test_grasp_check_refuses_an_empty_nest():
+    """The weld must never pick up a plate that is not between the jaws."""
+    import mujoco
+
+    bench = Bench()
+    adr = bench.m.joint("plate_free").qposadr[0]
+    bench.d.qpos[adr:adr + 3] = [0.0, 0.40, 0.0072]  # plate moved away, on the floor
+    mujoco.mj_forward(bench.m, bench.d)
+    with pytest.raises(BenchError, match="plate should be at hotel"):
+        bench.move_plate(W.HOTEL, W.OT2_SLOT_1)
+    with pytest.raises(BenchError, match="grasp check failed"):
+        bench.pick(W.HOTEL)  # go anyway: the check, not the location bookkeeping, must stop it
+    assert bench.d.eq_active[bench.carry] == 0
+
+
+def test_weld_switch_on_does_not_move_the_plate():
+    import mujoco
+
+    bench = Bench()
+    g = bench.poses["gripper"]
+    bench.move_to(bench.pose(W.HOTEL, "tuck"), gripper=g["open"])
+    bench.move_to(bench.pose(W.HOTEL, "above"))
+    bench.move_to(bench.pose(W.HOTEL, "grasp"))
+    bench.set_gripper(g["grasp"])
+    before = bench.d.xpos[bench.plate_body].copy()
+    bench.weld_on()
+    bench._run(0.2)
+    assert np.linalg.norm(bench.d.xpos[bench.plate_body] - before) < 0.0005
+    assert not math.isnan(float(bench.d.qpos[0]))

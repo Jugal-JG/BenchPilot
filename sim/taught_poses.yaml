@@ -1,0 +1,130 @@
+# Taught poses for the simulated SO-101. Generated; do not edit by hand.
+note: SIMULATION NUMBERS. Joint angles in radians, solved by IK (python -m benchpilot.sim
+  teach).
+joints:
+- shoulder_pan
+- shoulder_lift
+- elbow_flex
+- wrist_flex
+- wrist_roll
+gripper:
+  open: 1.30888
+  grasp: 0.91749
+  open_gap_mm: 110.48
+  grasp_gap_mm: 85.48
+home:
+- 0.0
+- -0.1
+- 0.994
+- 1.15
+- 0.0
+locations:
+  hotel:
+    grasp:
+      q:
+      - -1.513709
+      - 0.938818
+      - -0.204259
+      - 1.188554
+      - 0.104603
+      target_m:
+      - 0.05
+      - 0.22
+      - 0.07
+      position_error_mm: 0.082
+      tilt_deg: 0.988
+      jaw_yaw_error_deg: 0.413
+    above:
+      q:
+      - -1.513709
+      - 0.589269
+      - -0.165945
+      - 1.49979
+      - 0.104603
+      target_m:
+      - 0.05
+      - 0.22
+      - 0.14
+      position_error_mm: 0.082
+      tilt_deg: 0.988
+      jaw_yaw_error_deg: 0.413
+    tuck:
+      q:
+      - -1.513709
+      - -0.1
+      - 0.994
+      - 1.15
+      - 0.104603
+  ot2_slot_1:
+    grasp:
+      q:
+      - -0.001366
+      - 0.999949
+      - 0.132054
+      - 0.791476
+      - 0.052446
+      target_m:
+      - 0.22
+      - 0.0
+      - 0.03
+      position_error_mm: 0.005
+      tilt_deg: 0.044
+      jaw_yaw_error_deg: -0.019
+    above:
+      q:
+      - -0.001366
+      - 0.502917
+      - 0.345632
+      - 1.074929
+      - 0.052446
+      target_m:
+      - 0.22
+      - 0.0
+      - 0.1
+      position_error_mm: 0.005
+      tilt_deg: 0.044
+      jaw_yaw_error_deg: -0.019
+    tuck:
+      q:
+      - -0.001366
+      - -0.1
+      - 0.994
+      - 1.15
+      - 0.052446
+  reader_tray:
+    grasp:
+      q:
+      - 1.51152
+      - 1.070757
+      - -0.281904
+      - 1.134198
+      - 0.000747
+      target_m:
+      - 0.05
+      - -0.22
+      - 0.05
+      position_error_mm: 0.088
+      tilt_deg: 1.067
+      jaw_yaw_error_deg: -0.446
+    above:
+      q:
+      - 1.51152
+      - 0.669794
+      - -0.1414
+      - 1.394658
+      - 0.000747
+      target_m:
+      - 0.05
+      - -0.22
+      - 0.12
+      position_error_mm: 0.088
+      tilt_deg: 1.067
+      jaw_yaw_error_deg: -0.446
+    tuck:
+      q:
+      - 1.51152
+      - -0.1
+      - 0.994
+      - 1.15
+      - 0.000747
+paths_checked: 18

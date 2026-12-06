@@ -1,0 +1,14 @@
+﻿# Python environment and caches
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Run logs and snapshots (made fresh by every run; the code creates runs/ itself)
+runs/
+
+# Local settings and secrets: never commit these
+.env
+.env.*
+*.local.json
+.claude/settings.local.json

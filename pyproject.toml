@@ -1,0 +1,10 @@
+[project]
+name = "benchpilot"
+version = "0.1.0"
+description = "Simulation-only robotic lab workcell orchestrator"
+requires-python = ">=3.10,<3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = ["sim: starts Opentrons' simulator (a few seconds each); skip with -m \"not sim\""]

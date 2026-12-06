@@ -1,0 +1,9 @@
+# Install with:  python -m pip install -r requirements.txt
+mujoco>=3.2
+# opentrons 8.8.2 is the newest release that still simulates OT-2 protocols:
+#  - 9.x refuses OT-2 protocols ("download the Opentrons-OT2 app")
+#  - 10.x also crashes on import under Python 3.10/3.11
+opentrons==8.8.2
+pydantic>=2.6,<3
+pyyaml>=6
+pytest>=8

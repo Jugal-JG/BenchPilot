@@ -1,0 +1,441 @@
+# BenchPilot
+
+BenchPilot is a **simulation-only** controller for a small robotic lab bench
+(a "workcell"). There is no real hardware. A Python program, the
+**orchestrator**, reads a step-by-step plan from a YAML file and tells three
+machines what to do, one step at a time:
+
+| Machine | What it is in real life | What we use for now | Later |
+|---|---|---|---|
+| `arm` | SO-101, a small robot arm (5 joints + a gripper) that carries plates around | the orchestrator still uses a fake that waits 1 s; a MuJoCo physics bench with the real arm model runs on its own (milestone 4) | MuJoCo arm plugged into the orchestrator (milestone 5) |
+| `ot2` | Opentrons OT-2, a robot that pipettes liquid into plates | **Opentrons' own simulator** runs the real protocol file | (done) |
+| `reader` | a plate reader, which shines light through each well and measures how much is absorbed | a mock that turns the volume in each well into an absorbance number, plus noise | stays a mock |
+
+A **plate** is a plastic tray with many small wells (96 is common) that hold
+samples. The **plate hotel** is a rack where plates are stored. A **deck slot**
+is a numbered position on the OT-2's work surface.
+
+## Status
+
+- [x] **Milestone 0**: Python 3.11 environment with mujoco, opentrons, pydantic, pytest
+- [x] **Milestone 1**: orchestrator, driver contract, fake machines, run logs, tests
+- [x] **Milestone 2**: fault injection (timeout, dropped plate, disconnect, ...), safe retries, chaos testing
+- [x] **Milestone 3**: OT-2 protocol run by Opentrons' simulator; reader checks the volume in every well
+- [x] **Milestone 4**: MuJoCo bench: the SO-101 arm moves the plate hotel -> OT-2 slot 1 -> reader -> hotel
+- [ ] Milestone 5: MuJoCo arm wired in as a driver
+- [ ] Milestone 6: run report
+- [ ] Milestone 7: ROS 2 version
+
+## How to run it (Windows, PowerShell)
+
+All commands are run from this folder (`benchpilot/`).
+
+```powershell
+# one time: allow the activation script (only needed if Activate.ps1 is blocked)
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+
+# every new terminal: turn on the virtual environment
+.\.venv\Scripts\Activate.ps1
+
+# Milestone 0 checks
+python scripts\check_setup.py      # prints versions, runs a tiny physics test
+python -m mujoco.viewer            # should open an empty 3D viewer window; close it when done
+opentrons_simulate --help          # should print the simulator's help text
+
+# run the plan (the OT-2 step uses Opentrons' simulator)
+python -m benchpilot run plans\water_run.yaml
+
+# run the tests (about 35 s; add  -m "not sim"  to skip the Opentrons-simulator tests)
+python -m pytest -v
+
+# Milestone 4: the MuJoCo bench (arm + plate physics), separate from the orchestrator for now
+python -m benchpilot.sim run --headless    # no window; prints where the plate went and how far off
+python -m benchpilot.sim view              # the same, in a 3D window, at real speed (~45 s)
+```
+
+The plan run prints each event as it happens and ends with a summary like:
+
+```
+RESULT: DONE in 7.34s
+QC:     PASS  (reader_read) 96 wells, expected 100 uL +/- 5%, measured mean 100.1 uL (min 98.3, max 102.0, CV 0.69%), 0 wells out of tolerance
+PLATE:  hotel
+LOG:    runs\20261205-203828-dd7f4a.jsonl
+```
+
+### The OT-2 protocol and the volume check (milestone 3)
+
+`protocols/water_transfer.py` is a real OT-2 protocol: the kind of Python
+file you would upload to a real OT-2. It puts a 96-well plate in deck slot 1,
+a box of pipette tips in slot 2 and a reservoir of water in slot 3, and
+tells a single-channel pipette to put 100 uL into every well.
+
+1. **Preflight** runs the protocol through Opentrons' simulator once as a
+   dry run. Typos, unknown labware, wrong API versions, no 96-well plate on
+   slot 1, or wells that would overflow all stop the run *before the arm moves*.
+2. **The OT-2 step** runs the simulation for real. The simulator logs every
+   pipette action ("Aspirating 100.0 uL from A1 of ... on slot 3", "Dispensing
+   100.0 uL into B1 of ... on slot 1"). BenchPilot adds those up into
+   *volume per well* and stores them on the plate, which then travels with it.
+3. **The reader step** turns each well's volume into an absorbance reading and
+   checks it. Real labs check pipetting this way by adding a harmless dye to
+   the water: more liquid in a well means a taller column of dyed liquid, which
+   absorbs more light (the Beer-Lambert law). The mock reader computes
+   - liquid height = volume / well floor area (100 uL in this plate is about 2.7 mm),
+   - absorbance = 0.045 (plastic and water) + 1.0 per cm of dyed liquid x height,
+   - plus a little random noise, like a real instrument,
+
+   then works backwards from the noisy absorbance to an estimated volume. The
+   plate **passes** if every well is within 5% of 100 uL.
+
+If the plate fails its check, the run is still **DONE**: the machines all did
+their jobs safely, and the arm still puts the plate back. But it prints
+`QC: FAIL` and the command exits with code 3, so a script can tell "the run
+worked but the liquid is wrong" apart from "the run broke" (exit code 1).
+
+```powershell
+# a protocol with a misspelled labware name -> stopped in preflight, nothing moves
+python -m benchpilot run plans\water_run.yaml --speed 5 --protocol tests\protocols\water_transfer_typo.py
+
+# a valid protocol that pipettes 80 uL instead of 100 -> DONE, but QC: FAIL (exit code 3)
+python -m benchpilot run plans\water_run.yaml --speed 5 --protocol tests\protocols\water_transfer_80ul.py
+
+# skip the simulator and use the instant stand-in OT-2
+python -m benchpilot run plans\water_run.yaml --ot2 fake
+```
+
+You can also run the simulator by itself on any protocol:
+`opentrons_simulate protocols\water_transfer.py`.
+
+**The reader's numbers are invented.** The absorbance formula (Beer-Lambert),
+the dye strength (1.0 per cm), the 0.045 baseline and the noise (0.002) are
+made-up simulation numbers, chosen to look like a real reader; nothing here was
+measured. The pipette is modelled as perfect: Opentrons' simulator moves exactly
+the volume the protocol asks for, so every well gets exactly 100 uL before the
+reader adds its noise.
+
+### The MuJoCo bench (milestone 4)
+
+`benchpilot/sim/` builds a 3D physics model of the bench and makes the SO-101
+arm carry the plate around it: **hotel -> OT-2 slot 1 -> reader -> hotel**.
+It runs on its own for now; milestone 5 plugs it into the orchestrator.
+
+What is on the bench (all sizes are simulation numbers; `layout.py` tags each
+one with where it came from):
+
+- **The arm**: MuJoCo Menagerie's SO-101 model, used unchanged
+  (`sim/menagerie/robotstudio_so101/`, see `SOURCE.txt`). It stands on a 15 cm
+  post, because this arm can only point its gripper straight down when the
+  gripper is below about its own shoulder height.
+- **The plate**: 127.76 x 85.48 mm, 14.22 mm tall, with its 96 wells placed
+  from Opentrons' own definition of this Corning plate. The gripper opens to
+  133 mm, so the plate is **not** scaled.
+- **The OT-2**: an open-front box with the deck inside. All 12 deck slots are
+  drawn from Opentrons' own deck definition; slot 1 (blue) has corner clips.
+  The OT-2's gantry and pipette are just shapes; they don't move.
+- **The hotel**: a short rack of shelves; the arm uses the top one.
+- **The reader**: a box with a tray that slides out to take the plate and in
+  to "read" it.
+
+How the arm knows where to go (**taught poses**). On a real robot a person
+jogs the arm to each place and saves the joint angles. Here
+`python -m benchpilot.sim teach` does that with a solver (inverse kinematics)
+and saves the angles in `sim/taught_poses.yaml`. It also checks every path
+between poses for collisions with the bench and with the arm itself.
+Every turn between places happens with the arm **tucked** in close, which
+keeps the arm and the plate clear of the OT-2's walls.
+
+How the plate is carried (**weld carry**). Real fingers hold a plate by
+friction, which is hard to simulate reliably. So when the jaws close, the
+code first checks the plate is really between them (the **grasp check**), then
+switches on a "weld" that locks the plate to the gripper. When the plate is
+set down, the weld is switched off and the plate rests in its clips by itself.
+
+Where the plate is (**location**) is read from the physics, using the same
+names as the orchestrator: `hotel`, `ot2_slot_1`, `reader_tray`, `gripper`,
+`floor`. Slot 1's position comes from Opentrons' deck definition, and a test
+checks that the OT-2 protocol loads the plate into slot 1, so the arm and the
+OT-2 agree on where the plate is.
+
+A headless run prints something like this (simulation numbers):
+
+```
+  placed at ot2_slot_1 : off by 0.23 mm (Opentrons deck x/y: +0.22, +0.07 mm), height -0.11 mm, turned +0.46 deg
+  arm touched the bench: no
+  final plate location: hotel
+  44.1 s simulated in 0.3 s of computer time
+```
+
+"Off by 0.23 mm" is the distance between the plate's centre and slot 1's
+centre after the arm lets go, inside the physics model. It comes from the arm
+sagging slightly under gravity and the plate settling into its clips. It says
+nothing about how accurate a real SO-101 would be (real ones are far less exact).
+
+```powershell
+python -m benchpilot.sim teach                                  # re-solve the poses after changing layout.py
+python -m benchpilot.sim run --headless --snapshots runs\sim    # also save pictures at each stop
+python -m benchpilot.sim xml runs\sim\bench.xml                 # save the whole model as one MJCF file
+```
+
+### Try breaking it on purpose (milestone 2)
+
+`--fault TARGET:KIND[:TIMES]` makes something go wrong on purpose. TARGET is
+a step id (from the plan) or a machine name. You can give `--fault` several times.
+
+```powershell
+# the arm drops the plate on the way to the OT-2 -> FAILED (PLATE_DROPPED)
+python -m benchpilot run plans\water_run.yaml --speed 5 --fault arm_hotel_to_ot2:drop_plate
+
+# the arm freezes mid-carry -> after the step's 10 s timeout: FAILED (TIMEOUT),
+# and the log shows the arm stopped while still holding the plate
+python -m benchpilot run plans\water_run.yaml --speed 5 --fault arm_ot2_to_reader:hang
+
+# the OT-2's connection drops mid-protocol -> FAILED (DISCONNECTED)
+# (faults on the OT-2 need the stand-in OT-2: the real simulator can't be made to fail on demand)
+python -m benchpilot run plans\water_run.yaml --speed 5 --ot2 fake --fault ot2_run_protocol:disconnect
+
+# the reader glitches twice; a read is safe to repeat, so it retries and the run still ends DONE
+python -m benchpilot run plans\water_run.yaml --speed 5 --fault reader_read:transient:2
+
+# the same glitch on an arm move is NOT retried -> FAILED (DRIVER_ERROR)
+python -m benchpilot run plans\water_run.yaml --speed 5 --fault arm_hotel_to_ot2:transient
+
+# chaos test: 300 runs with random faults, then a table of how each one ended
+python -m benchpilot chaos plans\water_run.yaml --runs 300
+```
+
+| Fault kind | Target | What happens |
+|---|---|---|
+| `hang` | step | the machine stops answering; only `abort()` frees it (the arm freezes mid-carry, holding the plate) |
+| `error` | step | the machine reports a failure that retrying won't fix |
+| `transient` | step | the machine reports "glitch, try again" |
+| `drop_plate` | `move_plate` step | the plate falls halfway through the move |
+| `disconnect` | step | the connection is lost halfway through |
+| `connect_fail` | machine | `connect()` fails during preflight |
+| `status_glitch` | machine | `status()` says BUSY a few times before IDLE |
+| `abort_hang` | machine | `abort()` itself gets stuck |
+
+Press `Ctrl+C` during a run to see an `OPERATOR_ABORT` safe stop.
+
+If the environment ever needs rebuilding:
+`py -3.11 -m venv .venv` then `.\.venv\Scripts\python.exe -m pip install -r requirements.txt`.
+
+## Key ideas
+
+**Driver contract.** Every machine is controlled through the same four
+methods, defined in `benchpilot/drivers/base.py`:
+
+- `connect()`: get ready; raise an error if impossible.
+- `status()`: report the state right now (`IDLE`, `BUSY`, `ERROR`, ...). Must answer instantly.
+- `execute(cmd, timeout)`: do one action, like `move_plate`, and return a result (`ok` true/false plus data).
+- `abort()`: stop moving now. Safe to call any time.
+
+Because the orchestrator only knows these four methods, swapping a fake arm
+for a simulated arm later does not change the orchestrator at all.
+
+There is also one *optional* extra, `validate(cmd)`: a dry-run check that
+preflight calls for every step before anything moves. Drivers that can't check
+anything in advance just say "fine". The OT-2 driver uses it to simulate the
+protocol, which is how a misspelled labware name is caught in preflight.
+
+**State machine.** A run is always in exactly one state, and only these moves are allowed:
+
+```
+IDLE -> PREFLIGHT -> RUNNING -> DONE
+           |            |
+           +------------+--> SAFE_STOP -> FAILED
+```
+
+- `PREFLIGHT`: before anything moves, check that every machine the plan needs exists,
+  connects, says it is ready, knows every action the plan will ask of it, and
+  passes each machine's own dry-run check of its steps (e.g. the protocol simulates).
+- `RUNNING`: execute steps 2 to 7 in order.
+- `SAFE_STOP`: something went wrong. Send `abort()` to **every** machine, not just the
+  one that failed, because a lab cell is only safe when everything has stopped.
+- `FAILED` always records a **failure category**:
+
+  | Category | Meaning |
+  |---|---|
+  | `PREFLIGHT_FAILED` | a problem found before anything moved: a machine missing, not connecting, not ready, already holding a plate, a plan asking for something not allowed, or a protocol the OT-2 simulator rejects |
+  | `TIMEOUT` | a step took longer than its `timeout_s` |
+  | `PLATE_DROPPED` | the arm lost the plate |
+  | `DISCONNECTED` | contact with a machine was lost mid-run |
+  | `DRIVER_ERROR` | a machine reported a failure, and retrying was not allowed or did not help |
+  | `DRIVER_EXCEPTION` | the driver's own code crashed (a bug) |
+  | `OPERATOR_ABORT` | a person pressed Ctrl+C |
+
+**A run never hangs.** Each driver call runs in a helper thread. The
+orchestrator waits at most the step's `timeout_s`; if no answer comes, it
+stops waiting and safe-stops. Even `abort()` calls have a 5 s limit, so a
+machine whose stop button is itself stuck can't freeze the run either.
+
+**Retry only what is safe to repeat.** Some failures are "try again"
+glitches. Retrying is tempting, but repeating a half-finished arm move could
+crash the arm into something or drop the plate. So a failed step is retried
+only when **all** of these hold:
+
+1. the machine says the failure is a "try again" kind (`retryable`),
+2. the action is on that machine's list of **retry-safe actions**: things that
+   move no plate and give the same answer if repeated. Today that is only the
+   reader's `read`. Checking a machine's `status()` is also always safe, so
+   preflight re-checks a machine that says BUSY,
+3. the step allows retries (`retries:` in the plan; the plan is rejected in
+   preflight if it puts `retries` on any other kind of step),
+4. the machine reports it is **not holding a plate** right now.
+
+Otherwise the run safe-stops.
+
+**After a safe stop** the log records each machine's state (`status_after_abort`),
+including whether the arm is still holding the plate. That's what a person
+would need to know before walking up to the bench.
+
+**Chaos testing.** `tests/test_chaos.py` runs the plan 400 times with random
+faults, in compressed time (instant actions, 0.25 s timeouts, about 10 s in total). For every
+run it checks: the run ended DONE, or FAILED with a category; the outcome
+is the one the safety rules predict; the run finished within its worst-case
+time limit; no move or other non-retry-safe step ran twice; and a DONE run
+left the plate back in the hotel. The rules are written out a second time,
+separately, in `predict_outcome()` in `faults.py`, so a bug in the orchestrator
+shows up as a mismatch instead of being copied into the check.
+
+**Run log.** Each run writes `runs/<run_id>.jsonl`: one JSON object per
+line, one line per event. Every line has `ts` (UTC time), `run_id`,
+`step_id`, `event`, `duration_s` and `state`. Events include `run_started`,
+`state_changed`, `step_started`, `machine_ready`, `status_retry`, `step_ok`,
+`step_retry`, `retry_refused`, `step_failed`, `step_timeout`, `abort_sent`,
+`abort_timeout`, `abort_error`, `status_after_abort`, `step_checked` (a
+preflight dry-run result), `qc_result`, `run_done` and `run_failed`. The OT-2
+step's `step_ok` line holds the volume of every well; the reader's holds every
+absorbance, estimated volume, and the pass/fail verdict. (The console shortens
+those 96-value tables to `<96 values>`; the file keeps them all.) JSON-lines is easy
+to read by eye and easy to load later (`pandas.read_json(path, lines=True)`).
+
+## Every file, explained
+
+```
+benchpilot/
+  README.md                  this file
+  requirements.txt           the Python packages to install (and why opentrons is pinned)
+  pyproject.toml             project name, allowed Python versions, and pytest settings
+  .gitignore                 tells git to skip the venv, caches and run logs
+  .vscode/settings.json      tells VS Code to use .venv's Python and to find the tests
+  .venv/                     the virtual environment: a private copy of Python 3.11 + packages
+                             for this project only. Never edit; never commit.
+
+  plans/
+    water_run.yaml           the 7-step plan. Each step: id, machine, action, params, timeout_s,
+                             optional retries / retry_delay_s, description. Edit this to change
+                             what the workcell does.
+
+  benchpilot/                the Python package (the actual program)
+    __init__.py              marks the folder as a package; holds the version number
+    __main__.py              the command line. `run <plan>` runs once (options: --fault, --protocol,
+                             --ot2 sim|fake, --speed); `chaos <plan>` runs many times with random
+                             faults (always with the fast stand-in machines) and prints a table.
+                             Exit code 0 = DONE (and QC passed) / all chaos runs fine, 1 = FAILED,
+                             2 = bad input, 3 = DONE but the plate failed its volume check.
+    plan.py                  reads the YAML file and checks it with pydantic: every step has an
+                             id/machine/action/positive timeout, ids are unique, step 1 is the
+                             preflight. A bad plan is rejected before anything runs.
+    orchestrator.py          the heart: the state machine, preflight checks, running each step
+                             with a timeout, the safe-retry rules, and safe stop. Start reading here.
+    faults.py                the failure categories; the fault kinds and FaultInjector that make
+                             fake machines misbehave on purpose; random_faults() for chaos runs;
+                             predict_outcome(), the independent statement of the safety rules
+    chaos.py                 runs a plan hundreds of times with random faults and checks each run
+                             against the rules (used by `benchpilot chaos` and by the chaos test)
+    runlog.py                writes the runs/<run_id>.jsonl file, and prints the one-line-per-event
+                             console output you see while a run is going
+    drivers/
+      __init__.py            exports the driver classes. `make_drivers()` builds the machines for a
+                             normal run (simulator-backed OT-2, fake arm, mock reader);
+                             `make_fake_drivers()` builds all-fake machines for fast tests
+      ot2_sim.py             SimOT2, the OT-2 driver: runs the protocol through Opentrons' simulator
+                             (dry run in preflight, real run in the step), turns the simulator's log
+                             into volume per well, and stores it on the plate. abort() kills the
+                             simulation. volumes_from_moves() is the log-to-volumes arithmetic.
+      ot2_sim_worker.py      a small script SimOT2 starts as a separate process: it calls
+                             opentrons.simulate on one protocol file and prints the liquid moves,
+                             labware and log as JSON (separate process = can be killed on abort)
+      base.py                the driver contract: Command, Result (with error_code and retryable),
+                             DriverStatus (with holding_plate) and the abstract Driver class with
+                             connect/status/execute/abort and its list of retry-safe actions
+      fake.py                FakeArm, FakeOT2, FakePlateReader. Each action waits a fixed time,
+                             updates the shared bench, and returns OK, unless a fault says otherwise.
+                             They also count how often each step ran, so tests can prove that a
+                             move never ran twice. measure_plate() is the mock reader's physics:
+                             volume -> liquid height -> absorbance + noise -> estimated volume -> pass/fail.
+                             FakeOT2 is the instant stand-in (puts 100 uL in every well, ignores
+                             the protocol file).
+      world.py               FakeWorld: the shared bench. Where the plate is (hotel, ot2_slot_1,
+                             reader_tray, gripper, floor), whether the reader tray is open, and the
+                             plate itself (PlateState): its labware name, well size, and the volume
+                             in each well. The drivers check it, e.g. the arm refuses to move a
+                             plate that isn't where the step says it is.
+    sim/                     milestone 4: the MuJoCo bench
+      __main__.py            the command line: teach, run --headless [--snapshots DIR], view, xml
+      layout.py              every bench measurement in one place, each tagged [opentrons] (from
+                             Opentrons' definitions), [plan] (from the plan), [approx] (rough real-life
+                             size) or [layout] (our choice). Reads slot positions from Opentrons' deck
+                             definition and well positions from its plate definition.
+      scene.py               builds the 3D model: loads the Menagerie arm unchanged, adds the post,
+                             OT-2, deck slots, clips, hotel, reader with sliding tray, and the plate
+      kinematics.py          the pose solver ("teaching"): finds joint angles that put the gripper
+                             where it should be, pointing down with the jaws across the plate's short
+                             side, and checks every path between poses for collisions
+      bench.py               runs the physics: smooth moves between taught poses, grasp check, weld
+                             carry, the reader tray, reading the plate's location from the physics,
+                             measuring placement error, and watching for collisions
+      png.py                 saves a rendered picture as a PNG file (no extra packages needed)
+
+  tests/
+    conftest.py              shared test helpers: loads the plan, makes a fast-timeout copy, reads logs
+    test_orchestrator.py     the normal path: a run reaches DONE, logs all 7 steps, and returns the
+                             plate to the hotel; preflight catches a missing or unconnectable
+                             machine; a crashing driver is caught; illegal state moves are refused
+    test_faults.py           one test per fault: hang -> TIMEOUT (arm frozen holding the plate),
+                             dropped plate, disconnect, errors; a read glitch is retried and the run
+                             finishes; arm moves and protocol runs are never retried; nothing is
+                             retried while holding a plate; a stuck abort can't freeze the safe stop
+    test_chaos.py            400 runs with random faults; every one must end as the rules predict
+    test_ot2_protocol.py     milestone 3: the good protocol passes QC with exactly 100 uL in all 96
+                             wells; the misspelled one fails preflight with nothing moved; the 80 uL
+                             one finishes but fails QC; abort kills a running simulation; the
+                             log-to-volume arithmetic and the reader's physics are right
+    test_sim_bench.py        milestone 4: the cycle visits hotel -> slot 1 -> reader -> hotel; slot-1
+                             error under 1 mm; no collisions; names, slot and plate size agree with the
+                             orchestrator and Opentrons; taught poses still fit the layout; the grasp
+                             check refuses an empty nest; a dropped plate reads as "floor"
+    protocols/
+      water_transfer_typo.py     broken on purpose: labware name misspelled ("..._flatt")
+      water_transfer_80ul.py     wrong on purpose: 80 uL instead of 100 uL
+
+  scripts/
+    check_setup.py           Milestone 0 check: prints versions, drops a simulated ball in MuJoCo
+                             to prove physics works, and runs `opentrons_simulate --help`
+
+  runs/                      one .jsonl log per run appears here (.gitkeep keeps the empty folder)
+  protocols/
+    water_transfer.py        the OT-2 protocol: plate on slot 1, tips on slot 2, water reservoir on
+                             slot 3, single-channel 300 uL pipette; 100 uL into all 96 wells
+  sim/
+    taught_poses.yaml        the arm's saved joint angles for each place (made by `teach`; don't edit)
+    menagerie/robotstudio_so101/
+                             the SO-101 arm model from MuJoCo Menagerie, unchanged (Apache 2.0
+                             licence; SOURCE.txt says where and which version it came from)
+```
+
+## Notes
+
+- `opentrons` is pinned to **8.8.2**, the newest release that still simulates
+  OT-2 protocols. 9.x refuses them ("designed for an OT-2 robot ... download
+  the Opentrons-OT2 app"), and 10.x also crashes on import under Python 3.10/3.11.
+- Opentrons keeps its settings in `C:\Users\<you>\.opentrons`. The simulator
+  prints "robot_settings.json not found. Loading defaults" there on first use; that is normal.
+- Every number in this project is a simulation number. The absorbance values
+  come from a made-up dye strength and noise level applied to the simulator's
+  volumes; nothing is measured. All timings are simulated or the fakes' made-up durations.
+  The pipetted volumes are exact because the simulator models a perfect pipette;
+  a real OT-2 is typically within a few percent. The bench's sizes, masses, motor
+  settings, placement errors and times all come from the MuJoCo model.
+- `--fail-at` and `--hang-at` from milestone 1 are replaced by
+  `--fault STEP:error` and `--fault STEP:hang`.
