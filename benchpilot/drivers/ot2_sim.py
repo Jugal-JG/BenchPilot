@@ -88,7 +88,16 @@ class SimOT2(Driver):
             return Result(ok=False, message=f"{self.name} does not know action '{cmd.action}'", error_code="UNKNOWN_ACTION")
         if self.world.plate_location != W.OT2_SLOT_1:
             return Result(ok=False, message=f"no plate in slot {self.plate_slot}", error_code="NO_PLATE")
+        # Zone lock: the OT-2 owns its working space for the whole protocol run.
+        if not self.world.zone.acquire(self.name):
+            return Result(ok=False, message=f"the OT-2 zone is in use by {self.world.zone.holder}; "
+                                            "not starting the protocol", error_code="ZONE_LOCKED")
+        try:
+            return self._run_protocol(cmd)
+        finally:
+            self.world.zone.release(self.name)
 
+    def _run_protocol(self, cmd: Command) -> Result:
         self._set(DriverState.BUSY, f"simulating {cmd.params.get('protocol')}")
         sim, problem = self._simulate(cmd)
         if problem:
@@ -108,6 +117,7 @@ class SimOT2(Driver):
             for well, v in added.items():
                 plate.volumes_ul[well] = round(plate.volumes_ul.get(well, 0.0) + v, 3)
             volumes = dict(plate.volumes_ul)
+        self.world.notify("volumes")  # e.g. the MuJoCo plate tints its wells
         self._set(DriverState.IDLE, "ready")
         return Result(ok=True, message="protocol run (simulated)",
                       data={**self._summary(sim), "volumes_ul": volumes})

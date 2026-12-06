@@ -33,7 +33,7 @@ def with_protocol(plan, protocol):
 
 def run_with_sim(plan, tmp_path, protocol):
     plan = with_protocol(plan, protocol).with_timing(retry_delay_s=0.0)
-    drivers = make_drivers(ot2="sim", base_dir=ROOT, time_scale=0)
+    drivers = make_drivers(ot2="sim", arm="mujoco", base_dir=ROOT, time_scale=0)  # the full simulation
     return Orchestrator(plan, drivers, runs_dir=tmp_path).run(), drivers
 
 

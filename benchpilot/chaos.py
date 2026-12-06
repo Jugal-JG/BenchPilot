@@ -2,6 +2,8 @@
 
 Time is compressed so hundreds of runs take seconds: fake actions are
 instant and every step's timeout is shortened (e.g. 0.25 s instead of 10 s).
+With arm="mujoco" the arm is the MuJoCo physics arm (each run builds a fresh
+bench, about half a second), so the same safety rules are checked against physics.
 """
 
 from __future__ import annotations
@@ -12,7 +14,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .drivers import FakeDriver, make_fake_drivers
+from .drivers import make_fake_drivers
 from .drivers.world import HOTEL
 from .faults import Fault, FaultInjector, predict_outcome, random_faults
 from .orchestrator import CallTimeout, Orchestrator, RunState, call_with_timeout
@@ -69,13 +71,22 @@ def run_chaos(
     step_timeout_s: float = 0.25,
     abort_timeout_s: float = 0.25,
     runs_dir: str | Path = "runs/chaos",
+    arm: str = "fake",
 ) -> ChaosReport:
     fast_plan = plan.with_timing(timeout_s=step_timeout_s, retry_delay_s=0.0)
     report = ChaosReport()
     for i in range(runs):
         run_seed = seed + i
         faults = random_faults(fast_plan, random.Random(run_seed), rate)
-        drivers = make_fake_drivers(time_scale=0.0, faults=FaultInjector(faults))
+        injector = FaultInjector(faults)
+        drivers = make_fake_drivers(time_scale=0.0, faults=injector)
+        if arm == "mujoco":
+            from .drivers.mujoco_arm import MujocoArm
+
+            drivers["arm"] = MujocoArm("arm", world=drivers["ot2"].world, faults=injector)
+            drivers["arm"].build()  # build the physics before the run's clock starts
+        elif arm != "fake":
+            raise ValueError(f"unknown arm '{arm}' (choose fake or mujoco)")
         predicted = predict_outcome(fast_plan, faults, {n: d.retry_safe_actions for n, d in drivers.items()})
         orch = Orchestrator(fast_plan, drivers, runs_dir=runs_dir, abort_timeout_s=abort_timeout_s,
                             run_id=f"chaos-{run_seed:05d}")
@@ -98,8 +109,7 @@ def run_chaos(
         unsafe = sorted(
             step_id
             for d in drivers.values()
-            if isinstance(d, FakeDriver)
-            for step_id, n in d.executions.items()
+            for step_id, n in getattr(d, "executions", {}).items()
             if n > 1 and actions[step_id] not in d.retry_safe_actions
         )
         report.runs.append(ChaosRun(

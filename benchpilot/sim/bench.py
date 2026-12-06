@@ -10,6 +10,14 @@ How a move works (the same for every location):
 "Tuck" is the arm folded in close to its base; every turn between places happens
 folded, which keeps the arm and the plate clear of the OT-2's walls.
 
+Milestone 5 adds what the arm driver (benchpilot/drivers/mujoco_arm.py) needs:
+  * stopping mid-move when abort() is called (`should_stop`),
+  * watching the OT-2's working space: every physics step records whether any
+    part of the arm is inside it, and whether the arm held the zone lock then,
+  * "park": the arm's resting place outside the OT-2 (the hotel's tucked pose),
+  * tinting each well by the volume of liquid in it,
+  * running at a chosen multiple of real time for the viewer (`speed`).
+
 "Weld carry": once the jaws are closed around the plate, a weld constraint locks
 the plate to the gripper. This is a simplification: real fingers hold a plate by
 friction, which is hard to simulate reliably. The grasp check (is the plate
@@ -47,10 +55,28 @@ GRASP_TOL_Z = 0.008  # m: and this close in height
 LOCATION_TOL_XY = 0.015  # m: a plate this close to a nest centre counts as "in" it
 LOCATION_TOL_Z = 0.004
 PENETRATION_REPORT = 0.0005  # m: overlaps smaller than this are ignored as contact noise
+DROP_FALL_S = 1.5  # simulated seconds to let a dropped plate come to rest
+
+# --- well tint [layout] -----------------------------------------------------------------
+TINT_FULL_UL = 150.0  # a well with this much liquid (or more) is drawn in the full dye colour
+WELL_EMPTY_RGBA = np.array([0.80, 0.82, 0.85, 1.0])  # same as scene.WELL_EMPTY
+WELL_DYE_RGBA = np.array([0.10, 0.30, 0.90, 1.0])
+
+PARK_LOCATION = W.HOTEL  # the arm rests at the hotel's tucked pose: clear of the OT-2
 
 
 class BenchError(RuntimeError):
-    """Something went wrong on the bench (grasp check failed, plate not where expected)."""
+    """Something went wrong on the bench (grasp check failed, plate not where expected).
+    `code` is a short machine-readable reason, used as the arm driver's error code."""
+
+    def __init__(self, message: str, code: str = "BENCH_ERROR") -> None:
+        super().__init__(message)
+        self.code = code
+
+
+class BenchAborted(RuntimeError):
+    """Raised inside a move when `should_stop()` says stop (the driver's abort()).
+    The arm stays where it is; a carried plate stays welded to the gripper."""
 
 
 @dataclass
@@ -78,6 +104,10 @@ class CycleReport:
     sim_seconds: float = 0.0
     wall_seconds: float = 0.0
     final_location: str = ""
+    # OT-2 zone watch (only when Bench(watch_zone=True)): physics steps with part of the arm
+    # inside the OT-2's working space, and how many of those happened WITHOUT the arm holding the lock.
+    zone_steps_inside: int = 0
+    zone_violations: int = 0
 
 
 def _yaw_of(quat: np.ndarray) -> float:
@@ -93,12 +123,24 @@ def _wrap_half_turn(a: float) -> float:
 
 class Bench:
     def __init__(self, poses: dict | None = None, on_step: Callable[[], None] | None = None,
-                 realtime: bool = False) -> None:
+                 realtime: bool = False, *, speed: float | None = None, start: str = "home",
+                 should_stop: Callable[[], bool] | None = None,
+                 zone_holder: Callable[[], str | None] | None = None, zone_owner: str = "arm") -> None:
+        """realtime/speed: run at `speed` x real time (realtime=True means speed 1); otherwise
+        as fast as the computer can. start: "home" (facing the OT-2, milestone 4) or "park".
+        should_stop: checked every physics step; True raises BenchAborted.
+        zone_holder: if given, every step checks whether the arm is inside the OT-2's working
+        space and whether `zone_holder()` was `zone_owner` at that moment."""
         self.m = build_model()
         self.d = mujoco.MjData(self.m)
         self.poses = poses or load_poses()
         self.on_step = on_step
-        self.realtime = realtime
+        self.speed = speed if speed is not None else (1.0 if realtime else None)
+        self.start = start
+        self.should_stop = should_stop
+        self.zone_holder = zone_holder
+        self.zone_owner = zone_owner
+        self._pace: tuple[float, float] | None = None  # (wall time, sim time) reference for real-time pacing
         self.dt = self.m.opt.timestep
         self.arm_act = [self.m.actuator(j).id for j in ARM_JOINTS]
         self.grip_act = self.m.actuator(GRIPPER).id
@@ -112,6 +154,13 @@ class Bench:
         self.tray_body = self.m.body("reader_tray").id
         self.tip_a, self.tip_b = self.m.geom("fixed_jaw_sph_tip1").id, self.m.geom("moving_jaw_sph_tip1").id
         self.is_arm = self.m.geom_contype == ARM
+        self.arm_geoms = np.flatnonzero(self.is_arm)
+        self.arm_and_plate_geoms = np.append(self.arm_geoms, self.m.geom("plate_body").id)
+        self._scratch = mujoco.MjData(self.m)  # for checking paths without moving anything
+        self.zone_lo, self.zone_hi = (np.array(c) for c in L.ot2_zone())
+        self.floor_geom = self.m.geom("floor").id
+        self.well_geoms = {name[5:]: i for i in range(self.m.ngeom)
+                           if (name := self.m.geom(i).name).startswith("well_")}
         self.report = CycleReport()
         self._landing = False
         self.nests = L.nests()
@@ -121,7 +170,7 @@ class Bench:
 
     def reset(self) -> None:
         mujoco.mj_resetData(self.m, self.d)
-        home = self.poses["home"]
+        home = self.poses["home"] if self.start == "home" else self.pose(PARK_LOCATION, "tuck")
         self.d.qpos[self.qadr] = home
         self.d.ctrl[self.arm_act] = home
         g = self.poses["gripper"]["open"]
@@ -134,15 +183,77 @@ class Bench:
 
     def _run(self, seconds: float) -> None:
         for _ in range(max(1, round(seconds / self.dt))):
-            t0 = time.perf_counter()
+            if self.should_stop is not None and self.should_stop():
+                self.freeze()
+                raise BenchAborted("stopped mid-move")
             mujoco.mj_step(self.m, self.d)
             self._watch_contacts()
+            if self.zone_holder is not None:
+                self._watch_zone()
             if self.on_step:
                 self.on_step()
-            if self.realtime:
-                left = self.dt - (time.perf_counter() - t0)
-                if left > 0:
-                    time.sleep(left)
+            if self.speed:
+                self._keep_pace()
+
+    def _keep_pace(self) -> None:
+        """Sleep so simulated time runs at `speed` x real time (for the viewer)."""
+        now = time.perf_counter()
+        if self._pace is None:
+            self._pace = (now, self.d.time)
+        wall0, sim0 = self._pace
+        ahead = wall0 + (self.d.time - sim0) / self.speed - now
+        if ahead > 0.001:
+            time.sleep(ahead)
+        elif ahead < -0.1:  # fell behind (or the arm sat idle between moves): start counting afresh
+            self._pace = (now, self.d.time)
+
+    def freeze(self) -> None:
+        """Hold the arm where it is now (motors told to stay put)."""
+        self.d.ctrl[self.arm_act] = self.d.qpos[self.qadr]
+        self.d.ctrl[self.grip_act] = self.d.qpos[self.gadr]
+
+    def arm_in_zone(self, data: mujoco.MjData | None = None) -> bool:
+        """Is any part of the arm, or a plate it is carrying, inside the OT-2's working space?
+        Each collision shape's bounding box is tested, so this errs on the side of "inside"."""
+        d = self.d if data is None else data
+        g = self.arm_geoms
+        if data is None and d.eq_active[self.carry]:
+            g = self.arm_and_plate_geoms
+        box = self.m.geom_aabb[g]
+        rot = d.geom_xmat[g].reshape(-1, 3, 3)
+        centre = d.geom_xpos[g] + np.einsum("nij,nj->ni", rot, box[:, :3])
+        half = np.einsum("nij,nj->ni", np.abs(rot), box[:, 3:])
+        return bool(np.any(np.all((centre + half > self.zone_lo) & (centre - half < self.zone_hi), axis=1)))
+
+    def path_enters_zone(self, waypoints: list, samples: int = 25) -> bool:
+        """Would the arm pass through the OT-2's working space going through these joint
+        poses in order (straight lines in joint space, as move_to does)? Checked on a
+        scratch copy of the model, so nothing moves."""
+        d = self._scratch
+        qs = [np.asarray(q, float) for q in waypoints]
+        for a, b in zip(qs, qs[1:]):
+            for s in np.linspace(0.0, 1.0, samples):
+                d.qpos[self.qadr] = a + s * (b - a)
+                mujoco.mj_kinematics(self.m, d)
+                if self.arm_in_zone(d):
+                    return True
+        return False
+
+    def move_path(self, src: str, dst: str) -> list:
+        """The joint poses a move_plate src -> dst goes through (the arm driver parks after slot 1)."""
+        path = [self.d.qpos[self.qadr].copy()]
+        for loc in (src, dst):
+            path += [self.pose(loc, "tuck"), self.pose(loc, "above"), self.pose(loc, "grasp"),
+                     self.pose(loc, "above"), self.pose(loc, "tuck")]
+        if dst == W.OT2_SLOT_1:
+            path.append(self.pose(PARK_LOCATION, "tuck"))
+        return path
+
+    def _watch_zone(self) -> None:
+        if self.arm_in_zone():
+            self.report.zone_steps_inside += 1
+            if self.zone_holder() != self.zone_owner:
+                self.report.zone_violations += 1
 
     def _watch_contacts(self) -> None:
         """Record any overlap between the arm and the bench, and between a carried plate and the bench."""
@@ -211,7 +322,8 @@ class Bench:
         off = p - self.tcp()
         if np.hypot(off[0], off[1]) > GRASP_TOL_XY or abs(off[2]) > GRASP_TOL_Z:
             raise BenchError(f"grasp check failed: plate centre is {np.hypot(off[0], off[1]) * 1000:.1f} mm "
-                             f"sideways and {off[2] * 1000:.1f} mm up/down from the jaws (simulation numbers)")
+                             f"sideways and {off[2] * 1000:.1f} mm up/down from the jaws (simulation numbers)",
+                             code="GRASP_FAILED")
 
     def weld_on(self) -> None:
         """Lock the plate to the gripper exactly where it is now (no jump)."""
@@ -253,9 +365,18 @@ class Bench:
             n = self.nest_now(name)
             if math.hypot(p[0] - n.x, p[1] - n.y) < LOCATION_TOL_XY and abs(p[2] - n.plate_center_z) < LOCATION_TOL_Z:
                 return name
-        if p[2] < L.PLATE_Z:  # lying on the floor
+        if p[2] < L.PLATE_Z or self._plate_touches(self.floor_geom):  # lying on, or tipped onto, the floor
             return W.FLOOR
-        return "unknown"
+        return W.UNKNOWN
+
+    def _plate_touches(self, geom: int) -> bool:
+        d, m = self.d, self.m
+        for i in range(d.ncon):
+            c = d.contact[i]
+            bodies = (m.geom_bodyid[c.geom1], m.geom_bodyid[c.geom2])
+            if self.plate_body in bodies and geom in (c.geom1, c.geom2):
+                return True
+        return False
 
     def placement(self, name: str) -> Placement:
         n = self.nest_now(name)
@@ -279,7 +400,7 @@ class Bench:
         self.weld_on()
         self.move_to(self.pose(src, "above"), duration=FINE_S)
         if self.plate_location() != W.GRIPPER:
-            raise BenchError("plate did not come up with the gripper")
+            raise BenchError("plate did not come up with the gripper", code="GRASP_FAILED")
         self.move_to(self.pose(src, "tuck"))
 
     def place(self, dst: str) -> Placement:
@@ -297,13 +418,13 @@ class Bench:
         self.move_to(self.pose(dst, "tuck"))
         where = self.plate_location()
         if where != dst:
-            raise BenchError(f"plate should be at {dst} but is at {where}")
+            raise BenchError(f"plate should be at {dst} but is at {where}", code="PLACE_FAILED")
         return result
 
     def move_plate(self, src: str, dst: str) -> Placement:
         where = self.plate_location()
         if where != src:
-            raise BenchError(f"plate should be at {src} but is at {where}")
+            raise BenchError(f"plate should be at {src} but is at {where}", code="PLATE_NOT_AT_SOURCE")
         t0 = self.d.time
         self.pick(src)
         result = self.place(dst)
@@ -314,6 +435,35 @@ class Bench:
 
     def go_home(self) -> None:
         self.move_to(self.poses["home"])
+
+    def park(self) -> None:
+        """Fold up at the hotel's tucked pose, clear of the OT-2 (the arm driver's "home")."""
+        self.move_to(self.pose(PARK_LOCATION, "tuck"), duration=CARRY_TURN_S)
+
+    def carry_partway(self, src: str, dst: str, fraction: float = 0.5) -> None:
+        """With the plate picked up at src, swing `fraction` of the way towards dst (folded,
+        along the same path a full move takes). Used to put faults mid-carry."""
+        q0, q1 = np.array(self.pose(src, "tuck")), np.array(self.pose(dst, "tuck"))
+        self.move_to(q0 + fraction * (q1 - q0), duration=CARRY_TURN_S * fraction)
+
+    def drop(self) -> str:
+        """Let go of a carried plate (weld off), let it fall and settle; return where it ended up."""
+        self.weld_off()
+        self._run(DROP_FALL_S)
+        return self.plate_location()
+
+    # --- the plate's wells ---------------------------------------------------------------------
+
+    def tint_wells(self, volumes_ul: dict[str, float], full_ul: float = TINT_FULL_UL) -> None:
+        """Colour each well by how much liquid is in it: empty grey -> dye blue at `full_ul`."""
+        for name, gid in self.well_geoms.items():
+            f = min(1.0, max(0.0, float(volumes_ul.get(name, 0.0)) / full_ul))
+            self.m.geom_rgba[gid] = WELL_EMPTY_RGBA + f * (WELL_DYE_RGBA - WELL_EMPTY_RGBA)
+
+    def well_fill(self, name: str) -> float:
+        """How far a well's colour has moved from empty (0) to full dye (1); for tests."""
+        rgba = self.m.geom_rgba[self.well_geoms[name]]
+        return float((rgba[0] - WELL_EMPTY_RGBA[0]) / (WELL_DYE_RGBA[0] - WELL_EMPTY_RGBA[0]))
 
     # --- the milestone-4 cycle -------------------------------------------------------------------
 

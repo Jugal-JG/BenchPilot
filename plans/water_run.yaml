@@ -22,7 +22,7 @@ steps:
     machine: arm
     action: move_plate
     params: {source: hotel, destination: ot2_slot_1}
-    timeout_s: 10
+    timeout_s: 20       # a move takes about 13 s simulated (real time in the viewer)
     description: Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.
 
   - id: ot2_run_protocol
@@ -42,7 +42,7 @@ steps:
     machine: arm
     action: move_plate
     params: {source: ot2_slot_1, destination: reader_tray}
-    timeout_s: 10
+    timeout_s: 20       # a move takes about 13 s simulated (real time in the viewer)
     description: Arm moves the filled plate from the OT-2 onto the reader tray.
 
   - id: reader_read
@@ -63,5 +63,5 @@ steps:
     machine: arm
     action: move_plate
     params: {source: reader_tray, destination: hotel}
-    timeout_s: 10
+    timeout_s: 20       # a move takes about 13 s simulated (real time in the viewer)
     description: Arm returns the plate to the hotel. Workcell is back where it started.

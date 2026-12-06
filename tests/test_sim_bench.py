@@ -180,3 +180,40 @@ def test_weld_switch_on_does_not_move_the_plate():
     bench._run(0.2)
     assert np.linalg.norm(bench.d.xpos[bench.plate_body] - before) < 0.0005
     assert not math.isnan(float(bench.d.qpos[0]))
+
+
+# --- milestone 5 review: the Opentrons deck-direction conversion ------------------------------
+
+
+def _plate_at_slot_1_nudged(deck_dx_mm, deck_dy_mm):
+    """A bench with the plate sitting in slot 1, nudged by the given Opentrons-deck offset.
+    Written out independently of layout.deck_to_world: on this bench the OT-2 faces the arm,
+    so deck +x is world -y and deck +y is world +x."""
+    import mujoco
+
+    bench = Bench()
+    n = L.nests()[W.OT2_SLOT_1]
+    adr = bench.m.joint("plate_free").qposadr[0]
+    bench.d.qpos[adr:adr + 3] = [n.x + deck_dy_mm * L.MM, n.y - deck_dx_mm * L.MM, n.plate_center_z]
+    bench.d.qpos[adr + 3:adr + 7] = [math.cos(n.yaw / 2), 0, 0, math.sin(n.yaw / 2)]
+    mujoco.mj_forward(bench.m, bench.d)  # no physics steps: the plate stays exactly where it was put
+    return bench
+
+
+def test_deck_to_world_directions():
+    x0, y0 = L.deck_to_world(0, 0)
+    x1, y1 = L.deck_to_world(1, 0)  # +1 mm along deck x
+    assert (x1 - x0, y1 - y0) == pytest.approx((0.0, -0.001))
+    x2, y2 = L.deck_to_world(0, 1)  # +1 mm along deck y
+    assert (x2 - x0, y2 - y0) == pytest.approx((0.001, 0.0))
+
+
+@pytest.mark.parametrize("deck_dx, deck_dy", [(1.0, 0.0), (0.0, 1.0), (-2.0, 0.5)])
+def test_slot_1_placement_is_reported_in_opentrons_deck_directions(deck_dx, deck_dy):
+    """Nudge the plate +1 mm along deck x: the report must say deck x is about +1, not -1 or 0.
+    Catches the deck-direction conversion being switched off or flipped."""
+    p = _plate_at_slot_1_nudged(deck_dx, deck_dy).placement(W.OT2_SLOT_1)
+    assert p.dx_mm == pytest.approx(deck_dx, abs=0.01)
+    assert p.dy_mm == pytest.approx(deck_dy, abs=0.01)
+    assert p.dist_mm == pytest.approx(math.hypot(deck_dx, deck_dy), abs=0.01)
+    assert p.dz_mm == pytest.approx(0.0, abs=0.01)

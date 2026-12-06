@@ -111,6 +111,16 @@ def plate_wells() -> dict[str, tuple[float, float, float]]:
     return {name: ((w["x"] - cx) * MM, (w["y"] - cy) * MM, w["diameter"] * MM) for name, w in d["wells"].items()}
 
 
+def ot2_zone() -> tuple[tuple[float, float, float], tuple[float, float, float]]:
+    """[layout] The OT-2's working space as a box (low corner, high corner) in world metres:
+    everything inside its frame, from the open front up to the back wall, from the deck
+    up to the roof. The arm may only be in here while it holds the OT-2 zone lock."""
+    (ex0, ex1), (ey0, ey1) = ENCLOSURE_DECK_X, ENCLOSURE_DECK_Y
+    front_x, left_y = deck_to_world(ex0, ey0)  # deck x maps to world -y, deck y to world +x
+    back_x, right_y = deck_to_world(ex1, ey1)
+    return ((front_x, right_y + WALL_T, DECK_Z), (back_x - WALL_T, left_y - WALL_T, ENCLOSURE_H - WALL_T))
+
+
 @dataclass(frozen=True)
 class Nest:
     """A place a plate can sit. `yaw` is the direction of the plate's long side."""

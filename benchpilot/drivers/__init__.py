@@ -25,15 +25,28 @@ def make_fake_drivers(
     }
 
 
-def make_drivers(*, ot2: str = "sim", base_dir: str | Path = ".", time_scale: float = 1.0,
-                 faults: FaultInjector | list[Fault] | None = None) -> dict[str, Driver]:
-    """The machines for a normal run. ot2="sim" uses Opentrons' simulator;
-    ot2="fake" uses the fast stand-in. The arm is still a fake (MuJoCo comes in milestone 5)."""
+def make_drivers(*, ot2: str = "sim", arm: str = "mujoco", base_dir: str | Path = ".", time_scale: float = 1.0,
+                 faults: FaultInjector | list[Fault] | None = None, arm_speed: float | None = None) -> dict[str, Driver]:
+    """The machines for a normal run, all standing on one shared bench (FakeWorld).
+
+    ot2="sim": Opentrons' simulator runs the protocol; ot2="fake": instant stand-in.
+    arm="mujoco": the SO-101 in MuJoCo physics; arm="fake": the 1-second stand-in.
+    arm_speed: None = MuJoCo runs as fast as it can; 1.0 = real time (for the viewer).
+    """
+    if not isinstance(faults, FaultInjector):
+        faults = FaultInjector(faults or [])
     drivers = make_fake_drivers(time_scale=time_scale, faults=faults)
+    world = drivers["arm"].world
     if ot2 == "sim":
-        drivers["ot2"] = SimOT2("ot2", world=drivers["arm"].world, base_dir=base_dir)
+        drivers["ot2"] = SimOT2("ot2", world=world, base_dir=base_dir)
     elif ot2 != "fake":
         raise ValueError(f"unknown OT-2 driver '{ot2}' (choose sim or fake)")
+    if arm == "mujoco":
+        from .mujoco_arm import MujocoArm  # loads MuJoCo only when it is used
+
+        drivers["arm"] = MujocoArm("arm", world=world, faults=faults, speed=arm_speed)
+    elif arm != "fake":
+        raise ValueError(f"unknown arm driver '{arm}' (choose mujoco or fake)")
     return drivers
 
 

@@ -154,6 +154,11 @@ class FakeArm(FakeDriver):
                               error_code="PLATE_NOT_AT_SOURCE")
             if W.READER_TRAY in (src, dst) and not self.world.reader_tray_open:
                 return Result(ok=False, message="reader tray is closed", error_code="TRAY_CLOSED")
+            # Zone lock: never reach into the OT-2 while it is running a protocol.
+            needs_zone = W.OT2_SLOT_1 in (src, dst)
+            if needs_zone and not self.world.zone.acquire(self.name):
+                return Result(ok=False, message=f"the OT-2 zone is in use by {self.world.zone.holder}; "
+                                                "the arm will not reach in", error_code="ZONE_LOCKED")
             self.world.plate_location = W.GRIPPER
         self._holding = True
 
@@ -166,6 +171,7 @@ class FakeArm(FakeDriver):
             with self.world.lock:
                 self.world.plate_location = W.FLOOR
             self._holding = False
+            self.world.zone.release(self.name)  # the fake arm has no shape: it is out of the zone at once
             self._set(DriverState.ERROR, "plate dropped")
             return Result(ok=False, message=f"plate dropped between {src} and {dst} (simulated)", error_code="PLATE_DROPPED")
         if self._wait(duration / 2):
@@ -174,6 +180,8 @@ class FakeArm(FakeDriver):
         with self.world.lock:
             self.world.plate_location = dst
         self._holding = False
+        # An aborted or frozen move above keeps the zone: the arm may still be inside the OT-2.
+        self.world.zone.release(self.name)
         return Result(ok=True, message="move_plate done", data={"plate_from": src, "plate_at": dst})
 
 
@@ -182,6 +190,20 @@ class FakeOT2(FakeDriver):
     (default 100) into every well. The real simulator-backed driver is SimOT2."""
 
     ACTION_DURATIONS = {"home": 0.3, "run_protocol": 2.0}
+
+    def execute(self, cmd: Command, timeout_s: float) -> Result:
+        """A protocol run holds the OT-2 zone from start to finish (even if it hangs),
+        so the arm cannot reach in while the OT-2 is working."""
+        if cmd.action != "run_protocol" or self._state == DriverState.DISCONNECTED:
+            return super().execute(cmd, timeout_s)
+        if not self.world.zone.acquire(self.name):
+            self.executions[cmd.step_id] += 1
+            return Result(ok=False, message=f"the OT-2 zone is in use by {self.world.zone.holder}",
+                          error_code="ZONE_LOCKED")
+        try:
+            return super().execute(cmd, timeout_s)
+        finally:
+            self.world.zone.release(self.name)
 
     def _perform(self, cmd: Command, duration: float, fault: FaultKind | None) -> Result:
         if cmd.action == "run_protocol" and self.world.plate_location != W.OT2_SLOT_1:
@@ -192,6 +214,7 @@ class FakeOT2(FakeDriver):
             with self.world.lock:
                 for well in W.WELLS_96:
                     self.world.plate.volumes_ul[well] = self.world.plate.volumes_ul.get(well, 0.0) + vol
+            self.world.notify("volumes")
             result.data = {"protocol": cmd.params.get("protocol"), "simulator": "fake", "wells_filled": 96}
         return result
 

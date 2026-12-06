@@ -1,0 +1,7 @@
+# Keep text files with LF in the repo; Git on Windows checks them out as CRLF.
+* text=auto
+
+# Binary assets: never touch line endings.
+*.stl binary
+*.png binary
+*.jpg binary

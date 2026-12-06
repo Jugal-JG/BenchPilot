@@ -1,7 +1,10 @@
 """Command line entry point.
 
-    python -m benchpilot run   plans/water_run.yaml [--fault STEP:KIND ...] [--protocol FILE] [--ot2 sim|fake]
-    python -m benchpilot chaos plans/water_run.yaml [--runs 300 --seed 0]
+    python -m benchpilot run   plans/water_run.yaml [--arm mujoco|fake] [--view] [--ot2 sim|fake]
+                               [--fault STEP:KIND ...] [--protocol FILE]
+    python -m benchpilot chaos plans/water_run.yaml [--runs 300 --seed 0] [--arm fake|mujoco]
+
+Every number printed is a simulation number.
 
 Exit codes for `run`: 0 = DONE and QC passed (or no QC), 1 = FAILED,
 2 = bad input, 3 = DONE but the plate failed its volume check.
@@ -11,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -45,19 +49,39 @@ def cmd_run(args: argparse.Namespace) -> int:
     # Paths inside a plan (like the protocol file) are relative to the project folder,
     # i.e. the folder that holds plans/. A --protocol path is relative to where you are.
     base_dir = Path.cwd() if args.protocol else plan_path.parent.parent
-    drivers = make_drivers(ot2=args.ot2, base_dir=base_dir, time_scale=1.0 / args.speed, faults=faults)
+    if args.view and args.arm != "mujoco":
+        raise ValueError("--view needs the MuJoCo arm (--arm mujoco)")
+    drivers = make_drivers(ot2=args.ot2, arm=args.arm, base_dir=base_dir, time_scale=1.0 / args.speed,
+                           faults=faults, arm_speed=args.speed if args.view else None)
     orch = Orchestrator(plan, drivers, runs_dir=args.runs_dir, echo=not args.quiet)
 
     print(f"BenchPilot: running plan '{plan.name}' ({len(plan.steps)} steps), run_id={orch.run_id}")
-    print(f"Machines: arm=fake, ot2={'Opentrons simulator' if args.ot2 == 'sim' else 'fake'}, reader=mock")
+    arm_name = "MuJoCo SO-101 (physics)" if args.arm == "mujoco" else "fake"
+    print(f"Machines: arm={arm_name}, ot2={'Opentrons simulator' if args.ot2 == 'sim' else 'fake'}, reader=mock")
+    print("Every number below is a simulation number.")
     if faults:
         print("Injected faults: " + ", ".join(str(f) for f in faults))
     print()
-    result = orch.run()
+    if not args.view:
+        return _report(orch.run(), drivers)
 
+    import mujoco.viewer
+
+    arm = drivers["arm"]
+    bench = arm.build()
+    with mujoco.viewer.launch_passive(bench.m, bench.d) as viewer:
+        arm.viewer = viewer
+        code = _report(orch.run(), drivers)
+        print("\nClose the viewer window to exit.")
+        while viewer.is_running():
+            time.sleep(0.1)
+    return code
+
+
+def _report(result, drivers) -> int:
     print()
     if result.state == RunState.DONE:
-        print(f"RESULT: DONE in {result.duration_s:.2f}s")
+        print(f"RESULT: DONE in {result.duration_s:.2f} s of computer time")
     else:
         print(f"RESULT: FAILED  category={result.failure_category.value}  step={result.failed_step}")
         print(f"        {result.message}")
@@ -70,7 +94,20 @@ def cmd_run(args: argparse.Namespace) -> int:
                       f"+/- {qc['tolerance_pct']:g}%, measured mean {qc['mean_ul']} uL "
                       f"(min {qc['min_ul']}, max {qc['max_ul']}, CV {qc['cv_pct']}%), "
                       f"{len(qc['wells_out_of_tolerance'])} wells out of tolerance")
-    print(f"PLATE:  {drivers['arm'].world.plate_location}")
+    arm = drivers["arm"]
+    bench = getattr(arm, "bench", None)
+    if bench is not None:  # the MuJoCo arm: what the physics says (simulation numbers)
+        for mv in arm.moves:
+            p = mv["placement"]
+            frame = "Opentrons deck x/y" if p["nest"] == "ot2_slot_1" else "bench x/y"
+            print(f"ARM:    {mv['plate_from']:>11} -> {mv['plate_at']:<11} off by {p['dist_mm']:.2f} mm "
+                  f"({frame}: {p['dx_mm']:+.2f}, {p['dy_mm']:+.2f} mm), {mv['sim_seconds']:.1f} s simulated")
+        rep = bench.report
+        print(f"ZONE:   arm inside the OT-2's space for {rep.zone_steps_inside * bench.dt:.1f} s simulated, "
+              f"{rep.zone_violations} physics steps of that without the zone lock")
+        print(f"PLATE:  {arm.world.plate_location} (orchestrator), {bench.plate_location()} (MuJoCo physics)")
+    else:
+        print(f"PLATE:  {arm.world.plate_location}")
     print(f"LOG:    {result.log_path}")
     if result.state != RunState.DONE:
         return 1
@@ -81,9 +118,12 @@ def cmd_chaos(args: argparse.Namespace) -> int:
     plan = load_plan(args.plan)
     runs_dir = args.runs_dir or f"runs/chaos-{datetime.now():%Y%m%d-%H%M%S}"
     print(f"Chaos test: {args.runs} runs of '{plan.name}', fault rate {args.rate}, seeds {args.seed}..{args.seed + args.runs - 1}")
-    print(f"(compressed time: instant fake actions, {args.step_timeout}s step timeouts)\n")
+    if args.step_timeout is None:
+        args.step_timeout = 3.0 if args.arm == "mujoco" else 0.25
+    arm_note = "MuJoCo arm" if args.arm == "mujoco" else "fake arm"
+    print(f"(compressed time: {arm_note}, instant fake OT-2 and reader, {args.step_timeout}s step timeouts)\n")
     report = run_chaos(plan, runs=args.runs, seed=args.seed, rate=args.rate,
-                       step_timeout_s=args.step_timeout, runs_dir=runs_dir)
+                       step_timeout_s=args.step_timeout, runs_dir=runs_dir, arm=args.arm)
 
     print(f"{'outcome':<20}{'runs':>6}")
     for outcome, n in sorted(report.outcomes.items(), key=lambda kv: (-kv[1], kv[0])):
@@ -109,14 +149,20 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="benchpilot", description="Simulation-only lab workcell orchestrator")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    run = sub.add_parser("run", help="run a plan once with the fake machines")
+    run = sub.add_parser("run", help="run a plan once (MuJoCo arm, Opentrons simulator, mock reader)")
     run.add_argument("plan", help="path to a plan YAML file, e.g. plans/water_run.yaml")
     run.add_argument("--runs-dir", default="runs", help="where to write the .jsonl log (default: runs)")
-    run.add_argument("--speed", type=float, default=1.0, help="fake-machine speed multiplier, e.g. 10 = ten times faster")
+    run.add_argument("--speed", type=float, default=1.0,
+                     help="speed multiplier for the fake machines, and for the MuJoCo arm in the viewer "
+                          "(e.g. 5 = five times faster). Without --view the MuJoCo arm always runs flat out")
     run.add_argument("--fault", action="append", default=[], metavar="TARGET:KIND[:TIMES]", help=FAULT_HELP)
     run.add_argument("--ot2", choices=["sim", "fake"], default="sim",
                      help="sim = Opentrons' own simulator runs the protocol (default); fake = instant stand-in")
     run.add_argument("--protocol", metavar="PATH", help="use this OT-2 protocol file instead of the plan's")
+    run.add_argument("--arm", choices=["mujoco", "fake"], default="mujoco",
+                     help="mujoco = the SO-101 in MuJoCo physics (default); fake = the 1-second stand-in")
+    run.add_argument("--view", action="store_true",
+                     help="watch the MuJoCo bench in a 3D window while the plan runs (real time x --speed)")
     run.add_argument("--quiet", action="store_true", help="only print the final result")
     run.set_defaults(func=cmd_run)
 
@@ -125,7 +171,10 @@ def main(argv: list[str] | None = None) -> int:
     chaos.add_argument("--runs", type=int, default=300)
     chaos.add_argument("--seed", type=int, default=0, help="first random seed; the same seed gives the same faults")
     chaos.add_argument("--rate", type=float, default=0.15, help="chance of a fault per step (default 0.15)")
-    chaos.add_argument("--step-timeout", type=float, default=0.25, help="compressed timeout for every step, seconds")
+    chaos.add_argument("--step-timeout", type=float, default=None,
+                       help="compressed timeout for every step, seconds (default 0.25; 3 with --arm mujoco)")
+    chaos.add_argument("--arm", choices=["fake", "mujoco"], default="fake",
+                       help="fake = instant stand-in (default, fast); mujoco = the physics arm (slower)")
     chaos.add_argument("--runs-dir", default=None, help="default: runs/chaos-<time>")
     chaos.set_defaults(func=cmd_chaos)
 
