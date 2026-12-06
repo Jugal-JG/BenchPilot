@@ -24,7 +24,7 @@ is a numbered position on the OT-2's work surface.
 - [x] **Milestone 4**: MuJoCo bench: the SO-101 arm moves the plate hotel -> OT-2 slot 1 -> reader -> hotel
 - [x] **Milestone 5**: MuJoCo arm wired in as a driver, with a zone lock around the OT-2, a grasp check, faults as physics, and wells tinted by volume
   (plus a fix round: the jaws no longer sink into the plate and the arm no longer passes through the reader; see "Milestone 5 fixes")
-- [ ] Milestone 6: run report
+- [x] **Milestone 6**: run report: a batch of simulated runs with a chosen fault mix, and a report (success rate, failures by category, step times) with one chart
 - [ ] Milestone 7: ROS 2 version
 
 ## How to run it (Windows, Command Prompt)
@@ -78,6 +78,70 @@ ZONE:   arm inside the OT-2's space for 15.4 s simulated, 0 physics steps of tha
 PLATE:  hotel (orchestrator), hotel (MuJoCo physics)
 LOG:    runs\20261206-051219-6f5c1e.jsonl
 ```
+
+### The run report (milestone 6)
+
+Two new commands. `batch` runs the plan many times with faults we chose.
+`report` reads every run log in a folder and sums them up.
+
+```bat
+:: 45 simulated runs with a fixed fault mix (about 45 s; add --arm fake for a 3-second version)
+python -m benchpilot batch plans\water_run.yaml --runs 45 --seed 0 --runs-dir runs\batch-m6
+
+:: the report: prints the numbers and saves a chart to runs\batch-m6\report.png
+python -m benchpilot.report runs\batch-m6
+
+:: the same thing, another way to type it, with the chart saved somewhere else
+python -m benchpilot report runs\batch-m6 --chart my_chart.png
+
+:: any folder of logs works, e.g. all your runs so far (subfolders are read too)
+python -m benchpilot.report runs
+
+:: check that the report's tests catch planted bugs (about 10 s)
+python scripts\check_report_tests.py
+```
+
+**Read this before you read the numbers.** Every run is simulated: the arm is
+the SO-101 in MuJoCo physics and the OT-2 and the reader are instant stand-ins.
+The failures are **faults we injected on purpose**, from a fixed menu in
+`benchpilot\batch.py`: in every 15 runs, 4 have no fault and 11 have one
+chosen fault each (a hung OT-2, a dropped plate, a reader that glitches, and so
+on). So the success rate is set by that menu. A batch of 45 runs ends DONE in
+18 runs (40%) because 6 of the 15 menu entries are ones the safety rules
+survive, not because a real workcell would fail 60% of the time. Nothing here
+says anything about real hardware, real labs or real users. The chart and the
+printed report both say this.
+
+What the report shows:
+
+- **Success rate**: runs that reached DONE, out of complete runs, with a
+  [Wilson 95% interval](https://en.wikipedia.org/wiki/Binomial_proportion_confidence_interval#Wilson_score_interval)
+  and the run count. The interval assumes each run is an independent random
+  draw; with a fixed menu that isn't really true (each menu entry always ends
+  the same way), so treat it as arithmetic, not as a claim about BenchPilot.
+- **How the runs ended**: DONE or the failure category, with counts. A
+  category this version doesn't know is still counted and named, never dropped.
+- **What was injected**: each scenario and how its runs ended. The batch also
+  checks every run against the safety rules' prediction and says if one differs.
+- **Step durations**: for each step, the times it finished OK: median, the
+  middle half (25th to 75th percentile) and min to max. These are seconds of
+  computer time. The stand-in OT-2 and reader are instant, so only the arm's
+  moves take measurable time. The report also shows the arm moves in MuJoCo's
+  simulated seconds (physics time, not a real arm).
+- **Logs it couldn't use**: counted and listed by name, never skipped quietly.
+  *incomplete* means the run never wrote its last line (for example the
+  program was killed); *corrupt* means unreadable or self-contradicting;
+  *unknown* means a .jsonl file that isn't a BenchPilot log. These are left
+  out of the success rate, and the report also prints what the rate would be
+  if every one of them had been a failure.
+
+An example chart from the 45-run batch above is in
+`docs\milestone6_report_example.png`:
+
+![Simulated runs report](docs/milestone6_report_example.png)
+
+Logs from earlier runs still work, but runs made before milestone 6 don't say
+which faults were injected, so they show as "not recorded".
 
 ### The MuJoCo arm in the plan (milestone 5)
 
@@ -498,7 +562,8 @@ benchpilot/
     __init__.py              marks the folder as a package; holds the version number
     __main__.py              the command line. `run <plan>` runs once (options: --fault, --protocol,
                              --ot2 sim|fake, --speed); `chaos <plan>` runs many times with random
-                             faults (always with the fast stand-in machines) and prints a table.
+                             faults (always with the fast stand-in machines) and prints a table;
+                             `batch <plan>` and `report [folder]` are milestone 6.
                              Exit code 0 = DONE (and QC passed) / all chaos runs fine, 1 = FAILED,
                              2 = bad input, 3 = DONE but the plate failed its volume check.
     plan.py                  reads the YAML file and checks it with pydantic: every step has an
@@ -511,6 +576,11 @@ benchpilot/
                              predict_outcome(), the independent statement of the safety rules
     chaos.py                 runs a plan hundreds of times with random faults and checks each run
                              against the rules (used by `benchpilot chaos` and by the chaos test)
+    batch.py                 milestone 6: runs a plan many times with a fixed, chosen fault menu
+                             (the seed only shuffles the order) and records each run's faults in its log
+    report.py                milestone 6: reads every run log in a folder; prints the success rate
+                             (Wilson 95% interval), failures by category, step durations and any
+                             logs it couldn't use; draws the chart titled "simulated"
     runlog.py                writes the runs/<run_id>.jsonl file, and prints the one-line-per-event
                              console output you see while a run is going
     drivers/
@@ -584,6 +654,9 @@ benchpilot/
                              Milestone 5 fixes: the jaws touch the plate but go in at most 0.5 mm;
                              no arm part goes into any bench part over a cycle; every solid part
                              collides; the reader is clear of the arm; the jaws can't pass through
+    test_report.py           milestone 6: the report on hand-made logs with known answers: counts,
+                             rate and interval, categories (including unknown ones), step medians and
+                             spread, every kind of bad log, the chart's title; the batch's exact mix
     test_mujoco_arm.py       milestone 5: the whole plan runs DONE on the MuJoCo arm with both sims
                              agreeing on the plate; each fault as physics; the zone lock (arm and
                              OT-2 can't both hold it, every move takes it, the monitor catches a
@@ -595,6 +668,11 @@ benchpilot/
   scripts/
     check_setup.py           Milestone 0 check: prints versions, drops a simulated ball in MuJoCo
                              to prove physics works, and runs `opentrons_simulate --help`
+    check_report_tests.py    milestone 6: plants 8 bugs in report.py one at a time (in a temporary
+                             copy) and checks that tests/test_report.py catches every one
+
+  docs/
+    milestone6_report_example.png   the chart from a 45-run simulated batch (faults injected by us)
 
   runs/                      one .jsonl log per run appears here (.gitkeep keeps the empty folder)
   protocols/
@@ -620,5 +698,7 @@ benchpilot/
   The pipetted volumes are exact because the simulator models a perfect pipette;
   a real OT-2 is typically within a few percent. The bench's sizes, masses, motor
   settings, placement errors and times all come from the MuJoCo model.
+- The run report's success rate comes from faults we chose and injected, so it
+  is not a failure rate of anything real. See "The run report (milestone 6)".
 - `--fail-at` and `--hang-at` from milestone 1 are replaced by
   `--fault STEP:error` and `--fault STEP:hang`.

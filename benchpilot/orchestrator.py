@@ -129,6 +129,7 @@ class Orchestrator:
         run_id: str | None = None,
         abort_timeout_s: float = 5.0,
         echo: bool = False,
+        run_info: dict[str, Any] | None = None,
     ) -> None:
         self.plan = plan
         self.drivers = drivers
@@ -136,6 +137,9 @@ class Orchestrator:
         self.run_id = run_id or new_run_id()
         self.abort_timeout_s = abort_timeout_s
         self.echo = echo
+        # Facts about this run's setup, written into the log's first line
+        # (e.g. which faults were injected), so the run report can read them.
+        self.run_info = dict(run_info or {})
         self.state = RunState.IDLE
         self.log: RunLogger | None = None
 
@@ -157,7 +161,7 @@ class Orchestrator:
         self.log = RunLogger(self.runs_dir, self.run_id, echo=self.echo)
         started = time.monotonic()
         step_results: dict[str, Result] = {}
-        self._event("run_started", plan=self.plan.name, steps=len(self.plan.steps))
+        self._event("run_started", plan=self.plan.name, steps=len(self.plan.steps), **self.run_info)
         try:
             self._transition(RunState.PREFLIGHT)
             self._preflight(self.plan.steps[0])

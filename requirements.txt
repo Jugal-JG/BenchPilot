@@ -6,4 +6,6 @@ mujoco>=3.2
 opentrons==8.8.2
 pydantic>=2.6,<3
 pyyaml>=6
+# matplotlib draws the run report's chart (milestone 6); 3.10.8 supports Python 3.10 and 3.11
+matplotlib==3.10.8
 pytest>=8

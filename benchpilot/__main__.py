@@ -3,6 +3,8 @@
     python -m benchpilot run   plans/water_run.yaml [--arm mujoco|fake] [--view] [--ot2 sim|fake]
                                [--fault STEP:KIND ...] [--protocol FILE]
     python -m benchpilot chaos plans/water_run.yaml [--runs 300 --seed 0] [--arm fake|mujoco]
+    python -m benchpilot batch plans/water_run.yaml [--runs 45 --seed 0] [--arm mujoco|fake]
+    python -m benchpilot report [FOLDER] [--chart FILE.png]   (same as python -m benchpilot.report)
 
 Every number printed is a simulation number.
 
@@ -18,11 +20,14 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from .batch import cmd_batch
 from .chaos import run_chaos
 from .drivers import make_drivers
 from .faults import FaultKind, parse_fault, validate_faults
 from .orchestrator import Orchestrator, RunState
 from .plan import load_plan
+from .report import add_arguments as add_report_arguments
+from .report import run_report
 
 FAULT_HELP = (
     "make something go wrong on purpose. TARGET is a step id or machine name. "
@@ -53,7 +58,8 @@ def cmd_run(args: argparse.Namespace) -> int:
         raise ValueError("--view needs the MuJoCo arm (--arm mujoco)")
     drivers = make_drivers(ot2=args.ot2, arm=args.arm, base_dir=base_dir, time_scale=1.0 / args.speed,
                            faults=faults, arm_speed=args.speed if args.view else None)
-    orch = Orchestrator(plan, drivers, runs_dir=args.runs_dir, echo=not args.quiet)
+    run_info = {"simulated": True, "faults": [str(f) for f in faults], "arm": args.arm, "ot2": args.ot2}
+    orch = Orchestrator(plan, drivers, runs_dir=args.runs_dir, echo=not args.quiet, run_info=run_info)
 
     print(f"BenchPilot: running plan '{plan.name}' ({len(plan.steps)} steps), run_id={orch.run_id}")
     arm_name = "MuJoCo SO-101 (physics)" if args.arm == "mujoco" else "fake"
@@ -177,6 +183,19 @@ def main(argv: list[str] | None = None) -> int:
                        help="fake = instant stand-in (default, fast); mujoco = the physics arm (slower)")
     chaos.add_argument("--runs-dir", default=None, help="default: runs/chaos-<time>")
     chaos.set_defaults(func=cmd_chaos)
+
+    batch = sub.add_parser("batch", help="run a plan many times with a fixed, chosen mix of faults (for the report)")
+    batch.add_argument("plan")
+    batch.add_argument("--runs", type=int, default=45, help="how many runs (default 45: 3 rounds of the menu)")
+    batch.add_argument("--seed", type=int, default=0, help="shuffles the order; the same seed gives the same batch")
+    batch.add_argument("--arm", choices=["mujoco", "fake"], default="mujoco",
+                       help="mujoco = the physics arm (default); fake = instant stand-in (much faster)")
+    batch.add_argument("--runs-dir", default=None, help="default: runs/batch-<time>")
+    batch.set_defaults(func=cmd_batch)
+
+    report = sub.add_parser("report", help="summarise run logs: success rate, failures, step durations, chart")
+    add_report_arguments(report)
+    report.set_defaults(func=run_report)
 
     args = parser.parse_args(argv)
     try:
