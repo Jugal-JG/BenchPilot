@@ -7,6 +7,7 @@
     POST /api/runs/current/abort      abort the run that is going (also /api/runs/{run_id}/abort)
     GET  /api/runs                    run history, from the log files
     GET  /api/health                  mode (plain or ros), busy or not
+    GET  /api/faults                  the faults that can be injected, and the failure categories
     WS   /api/ws                      every change to the current run, pushed as it happens
 
 One run at a time: a second start while a run is going gets 409 Conflict.
@@ -25,6 +26,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .. import __version__
+from ..faults import MACHINE_FAULTS, STEP_FAULTS, FailureCategory, FaultKind
 from .runner import RunBusy, RunManager, RunOptions
 
 QUEUE_SIZE = 500
@@ -40,6 +42,10 @@ def create_app(manager: RunManager, *, dashboard_dir: str | Path | None = None,
     def health() -> dict[str, Any]:
         return {"ok": True, "mode": manager.mode, "busy": manager.busy, "simulated": True,
                 "version": __version__, "assistant": assistant is not None and assistant.available}
+
+    @app.get("/api/faults")
+    def faults() -> dict[str, Any]:
+        return fault_menu()
 
     @app.get("/api/plans")
     def plans() -> list[dict[str, Any]]:
@@ -126,6 +132,40 @@ def create_app(manager: RunManager, *, dashboard_dir: str | Path | None = None,
 
     _mount_dashboard(app, dashboard_dir)
     return app
+
+
+FAULT_TEXT = {
+    FaultKind.HANG: "the machine stops answering until it is aborted (the step times out)",
+    FaultKind.ERROR: "the machine reports a failure that can't be retried",
+    FaultKind.TRANSIENT: "the machine reports a 'try again' failure (retried if the step allows)",
+    FaultKind.DROP_PLATE: "the arm drops the plate mid-move (plate moves only)",
+    FaultKind.DISCONNECT: "the connection to the machine is lost mid-step",
+    FaultKind.CONNECT_FAIL: "the machine can't connect during preflight",
+    FaultKind.STATUS_GLITCH: "the machine says BUSY a few times before IDLE (preflight retries)",
+    FaultKind.ABORT_HANG: "the machine's abort itself never returns",
+}
+
+CATEGORY_TEXT = {
+    FailureCategory.PREFLIGHT_FAILED: "a machine was missing, not ready or misconfigured before anything moved",
+    FailureCategory.TIMEOUT: "a step took longer than its timeout",
+    FailureCategory.PLATE_DROPPED: "the arm lost the plate",
+    FailureCategory.DISCONNECTED: "contact with a machine was lost mid-run",
+    FailureCategory.DRIVER_ERROR: "a machine reported a failure",
+    FailureCategory.DRIVER_EXCEPTION: "driver code crashed (a bug)",
+    FailureCategory.OPERATOR_ABORT: "a person stopped the run",
+}
+
+
+def fault_menu() -> dict[str, Any]:
+    """The faults that can be injected, and what each failure category means (for the dashboard)."""
+    return {
+        "step_faults": [{"kind": k.value, "text": FAULT_TEXT[k]} for k in STEP_FAULTS],
+        "machine_faults": [{"kind": k.value, "text": FAULT_TEXT[k]} for k in MACHINE_FAULTS],
+        "categories": {c.value: CATEGORY_TEXT[c] for c in FailureCategory},
+        "rules": ["step faults go on a step (not preflight); drop_plate only on move_plate steps",
+                  "machine faults go on a machine",
+                  "the OT-2's faults need the stand-in OT-2 (ot2: fake): Opentrons' simulator can't take them"],
+    }
 
 
 def _mount_dashboard(app: FastAPI, dashboard_dir: str | Path | None) -> None:

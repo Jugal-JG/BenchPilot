@@ -27,6 +27,7 @@ is a numbered position on the OT-2's work surface.
 - [x] **Milestone 6**: run report: a batch of simulated runs with a chosen fault mix, and a report (success rate, failures by category, step times) with one chart
 - [x] **Milestone 7**: ROS 2 version (Lyrical, in WSL Ubuntu 26.04): steps as actions, the OT-2 zone lock as a C++ service, run states and faults as topics, one launch file. See [ros2/README.md](ros2/README.md)
 - [x] **Milestone 8**: REST API on this computer: list plans, start a run, watch it, abort it; one run at a time; plain Python or over ROS 2
+- [x] **Milestone 9**: dashboard in the browser (React + TypeScript): launch with faults, live steps and machines over a WebSocket, failure category, run history. See [dashboard/README.md](dashboard/README.md)
 
 ## How to run it (Windows, Command Prompt)
 
@@ -148,6 +149,17 @@ and logs `abort_requested` and `run_failed` with `OPERATOR_ABORT`. The water run
 about 6 s of computer time, so to watch an abort land mid-move, add the fault
 `arm_hotel_to_ot2:hang` with `"step_timeout_s": 60`: the arm freezes halfway, and the
 abort ends the run in about a second, with the arm still holding the plate (simulated).
+
+### The dashboard (milestone 9)
+
+Start the API as above (`python -m benchpilot serve`, or `ros2 launch benchpilot_ros api.launch.py`)
+and open **http://localhost:8000** in your browser. Pick a plan, add a fault if you like
+(e.g. *step arm_ot2_to_reader* → *drop_plate*), and press **Launch run**: the steps turn
+from waiting to running to ok as the run goes, each machine shows its status, and if
+the run stops, its failure category (e.g. `PLATE_DROPPED`) appears in red at once.
+**Abort** stops a run that is going. The history lists every log in `runs\`; click one
+to open it. The page is already built, so this needs no Node.js; to change the page,
+see [dashboard/README.md](dashboard/README.md).
 
 ### The run report (milestone 6)
 
@@ -659,7 +671,7 @@ benchpilot/
       live.py                RunView: the live picture of a run (state, steps, machines, failure
                              category), built only from its log lines, so an old run's log rebuilds it
       app.py                 the FastAPI routes and the WebSocket that pushes every change
-      serve.py               `python -m benchpilot serve`
+      serve.py               `python -m benchpilot serve` (also serves the dashboard)
     drivers/
       __init__.py            exports the driver classes. `make_drivers()` builds the machines for a
                              normal run (simulator-backed OT-2, MuJoCo arm, mock reader);
@@ -738,6 +750,8 @@ benchpilot/
                              bad requests, history, a fault's category, the WebSocket), the
                              orchestrator's abort (mid-step, in preflight, before start), and an
                              abort while the MuJoCo arm is mid-swing
+    test_dashboard.py        milestone 9: the API serves the built dashboard; the dashboard's
+                             recorded test messages still match what the API sends
     test_mujoco_arm.py       milestone 5: the whole plan runs DONE on the MuJoCo arm with both sims
                              agreeing on the plate; each fault as physics; the zone lock (arm and
                              OT-2 can't both hold it, every move takes it, the monitor catches a
@@ -751,6 +765,11 @@ benchpilot/
                              to prove physics works, and runs `opentrons_simulate --help`
     check_report_tests.py    milestone 6: plants 8 bugs in report.py one at a time (in a temporary
                              copy) and checks that tests/test_report.py catches every one
+    record_dashboard_fixtures.py   milestone 9: records what the API pushes during two runs, for the
+                             dashboard's tests (dashboard/tests/fixtures/)
+
+  dashboard/                 milestone 9: the web page (React + TypeScript, built with Vite); dist/
+                             is the built page the API serves. Its own README.md explains every file.
 
   docs/
     milestone6_report_example.png   the chart from a 45-run simulated batch (faults injected by us)

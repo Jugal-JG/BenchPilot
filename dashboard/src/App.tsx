@@ -1,0 +1,105 @@
+import { useCallback, useEffect, useState } from "react";
+import { api, ApiError } from "./api.ts";
+import { HistoryPanel } from "./components/HistoryPanel.tsx";
+import { LaunchPanel } from "./components/LaunchPanel.tsx";
+import { RunPanel } from "./components/RunPanel.tsx";
+import type { FaultMenu, HistoryEntry, PlanInfo, RunOptions, RunView } from "./types.ts";
+import { useLive } from "./useLive.ts";
+
+export function App() {
+  const [live, dispatch] = useLive();
+  const [plans, setPlans] = useState<PlanInfo[]>([]);
+  const [menu, setMenu] = useState<FaultMenu | null>(null);
+  const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const [past, setPast] = useState<RunView | null>(null); // a run opened from the history
+  const [error, setError] = useState<string | null>(null);
+  const [aborting, setAborting] = useState(false);
+
+  const refreshHistory = useCallback(() => {
+    api.history().then(setHistory).catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    api.plans().then(setPlans).catch((e: Error) => setError(`Can't read the plans: ${e.message}`));
+    api.faults().then(setMenu).catch(() => undefined);
+    refreshHistory();
+  }, [refreshHistory]);
+
+  // A run that just finished goes to the top of the history.
+  const finishedId = live.run?.finished ? live.run.run_id : null;
+  useEffect(() => {
+    if (finishedId) refreshHistory();
+  }, [finishedId, refreshHistory]);
+
+  const launch = async (opts: RunOptions) => {
+    setError(null);
+    setPast(null);
+    try {
+      const run = await api.start(opts);
+      dispatch({ type: "started", run });
+      refreshHistory();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : String(e));
+    }
+  };
+
+  const abort = async () => {
+    setAborting(true);
+    try {
+      await api.abort();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : String(e));
+    } finally {
+      setAborting(false);
+    }
+  };
+
+  const open = async (runId: string) => {
+    if (runId === live.run?.run_id) return setPast(null);
+    try {
+      setPast(await api.run(runId));
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : String(e));
+    }
+  };
+
+  return (
+    <div className="app">
+      <div className="sim-banner" role="note">
+        SIMULATION ONLY: every number on this page is a simulation number. No real machines are connected.
+      </div>
+      <header>
+        <h1>BenchPilot</h1>
+        <span className="chip">{live.mode === "ros" ? "over ROS 2" : live.mode === "plain" ? "plain Python" : "…"}</span>
+        <span className={`chip ${live.connected ? "ok" : "off"}`} data-testid="connection">
+          {live.connected ? "live" : "reconnecting…"}
+        </span>
+        {live.busy && <span className="chip busy">run going</span>}
+      </header>
+      {error && (
+        <div className="error-bar" role="alert">
+          {error} <button type="button" className="link" onClick={() => setError(null)}>dismiss</button>
+        </div>
+      )}
+      <main>
+        <div className="col-left">
+          <LaunchPanel plans={plans} menu={menu} busy={live.busy} onLaunch={launch} />
+          <HistoryPanel history={history} selected={past?.run_id ?? live.run?.run_id ?? null}
+                        onOpen={open} onRefresh={refreshHistory} />
+        </div>
+        <div className="col-main">
+          {past ? (
+            <RunPanel run={past} events={past.events ?? []} live={false} categories={menu?.categories ?? {}}
+                      onBackToLive={() => setPast(null)} />
+          ) : (
+            <RunPanel run={live.run} events={live.events} live categories={menu?.categories ?? {}}
+                      onAbort={abort} aborting={aborting} />
+          )}
+        </div>
+      </main>
+      <footer className="muted small">
+        Runs on this computer only. The MuJoCo window is separate: <code>python -m benchpilot.sim view</code>.
+      </footer>
+    </div>
+  );
+}

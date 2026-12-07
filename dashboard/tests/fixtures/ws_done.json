@@ -1,0 +1,3346 @@
+[
+ {
+  "type": "hello",
+  "mode": "plain",
+  "busy": false,
+  "run": null,
+  "simulated": true
+ },
+ {
+  "type": "event",
+  "event": {
+   "ts": "2026-12-07T00:54:25.454+00:00",
+   "run_id": "20261207-005425-c0b765",
+   "step_id": null,
+   "event": "run_started",
+   "duration_s": null,
+   "state": "IDLE",
+   "plan": "water_run",
+   "steps": 7,
+   "simulated": true,
+   "faults": [],
+   "arm": "fake",
+   "ot2": "fake",
+   "started_by": "api"
+  },
+  "run": {
+   "run_id": "20261207-005425-c0b765",
+   "plan": "water_run",
+   "mode": "plain",
+   "options": {
+    "plan": "water_run",
+    "faults": [],
+    "arm": "fake",
+    "ot2": "fake",
+    "step_timeout_s": null,
+    "speed": 50.0
+   },
+   "state": "IDLE",
+   "finished": false,
+   "current_step": null,
+   "steps": [
+    {
+     "id": "preflight",
+     "machine": "orchestrator",
+     "action": "preflight",
+     "description": "Check every machine is present, connected, idle, and can do its planned actions.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_hotel_to_ot2",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "ot2_run_protocol",
+     "machine": "ot2",
+     "action": "run_protocol",
+     "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_open_tray",
+     "machine": "reader",
+     "action": "open_tray",
+     "description": "Plate reader slides its tray out so the arm can load it.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_ot2_to_reader",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm moves the filled plate from the OT-2 onto the reader tray.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_read",
+     "machine": "reader",
+     "action": "read",
+     "description": "Reader pulls the tray in, measures absorbance, pushes the tray back out, and checks every well's volume.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_reader_to_hotel",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm returns the plate to the hotel. Workcell is back where it started.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    }
+   ],
+   "machines": {
+    "arm": {
+     "state": "NOT_CONNECTED",
+     "detail": "",
+     "holding_plate": null
+    },
+    "ot2": {
+     "state": "NOT_CONNECTED",
+     "detail": "",
+     "holding_plate": null
+    },
+    "reader": {
+     "state": "NOT_CONNECTED",
+     "detail": "",
+     "holding_plate": null
+    }
+   },
+   "failure_category": null,
+   "failed_step": null,
+   "message": "",
+   "qc": null,
+   "faults": [],
+   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "ended_at": null,
+   "duration_s": null,
+   "abort_requested": false,
+   "n_events": 1,
+   "simulated": true
+  }
+ },
+ {
+  "type": "event",
+  "event": {
+   "ts": "2026-12-07T00:54:25.454+00:00",
+   "run_id": "20261207-005425-c0b765",
+   "step_id": null,
+   "event": "state_changed",
+   "duration_s": null,
+   "state": "PREFLIGHT",
+   "from_state": "IDLE",
+   "to_state": "PREFLIGHT"
+  },
+  "run": {
+   "run_id": "20261207-005425-c0b765",
+   "plan": "water_run",
+   "mode": "plain",
+   "options": {
+    "plan": "water_run",
+    "faults": [],
+    "arm": "fake",
+    "ot2": "fake",
+    "step_timeout_s": null,
+    "speed": 50.0
+   },
+   "state": "PREFLIGHT",
+   "finished": false,
+   "current_step": null,
+   "steps": [
+    {
+     "id": "preflight",
+     "machine": "orchestrator",
+     "action": "preflight",
+     "description": "Check every machine is present, connected, idle, and can do its planned actions.",
+     "status": "running",
+     "attempts": 1,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_hotel_to_ot2",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "ot2_run_protocol",
+     "machine": "ot2",
+     "action": "run_protocol",
+     "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_open_tray",
+     "machine": "reader",
+     "action": "open_tray",
+     "description": "Plate reader slides its tray out so the arm can load it.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_ot2_to_reader",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm moves the filled plate from the OT-2 onto the reader tray.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_read",
+     "machine": "reader",
+     "action": "read",
+     "description": "Reader pulls the tray in, measures absorbance, pushes the tray back out, and checks every well's volume.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_reader_to_hotel",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm returns the plate to the hotel. Workcell is back where it started.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    }
+   ],
+   "machines": {
+    "arm": {
+     "state": "NOT_CONNECTED",
+     "detail": "",
+     "holding_plate": null
+    },
+    "ot2": {
+     "state": "NOT_CONNECTED",
+     "detail": "",
+     "holding_plate": null
+    },
+    "reader": {
+     "state": "NOT_CONNECTED",
+     "detail": "",
+     "holding_plate": null
+    }
+   },
+   "failure_category": null,
+   "failed_step": null,
+   "message": "",
+   "qc": null,
+   "faults": [],
+   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "ended_at": null,
+   "duration_s": null,
+   "abort_requested": false,
+   "n_events": 2,
+   "simulated": true
+  }
+ },
+ {
+  "type": "event",
+  "event": {
+   "ts": "2026-12-07T00:54:25.455+00:00",
+   "run_id": "20261207-005425-c0b765",
+   "step_id": "preflight",
+   "event": "step_started",
+   "duration_s": null,
+   "state": "PREFLIGHT",
+   "machine": "orchestrator",
+   "action": "preflight"
+  },
+  "run": {
+   "run_id": "20261207-005425-c0b765",
+   "plan": "water_run",
+   "mode": "plain",
+   "options": {
+    "plan": "water_run",
+    "faults": [],
+    "arm": "fake",
+    "ot2": "fake",
+    "step_timeout_s": null,
+    "speed": 50.0
+   },
+   "state": "PREFLIGHT",
+   "finished": false,
+   "current_step": "preflight",
+   "steps": [
+    {
+     "id": "preflight",
+     "machine": "orchestrator",
+     "action": "preflight",
+     "description": "Check every machine is present, connected, idle, and can do its planned actions.",
+     "status": "running",
+     "attempts": 1,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_hotel_to_ot2",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "ot2_run_protocol",
+     "machine": "ot2",
+     "action": "run_protocol",
+     "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_open_tray",
+     "machine": "reader",
+     "action": "open_tray",
+     "description": "Plate reader slides its tray out so the arm can load it.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_ot2_to_reader",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm moves the filled plate from the OT-2 onto the reader tray.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_read",
+     "machine": "reader",
+     "action": "read",
+     "description": "Reader pulls the tray in, measures absorbance, pushes the tray back out, and checks every well's volume.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_reader_to_hotel",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm returns the plate to the hotel. Workcell is back where it started.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    }
+   ],
+   "machines": {
+    "arm": {
+     "state": "NOT_CONNECTED",
+     "detail": "",
+     "holding_plate": null
+    },
+    "ot2": {
+     "state": "NOT_CONNECTED",
+     "detail": "",
+     "holding_plate": null
+    },
+    "reader": {
+     "state": "NOT_CONNECTED",
+     "detail": "",
+     "holding_plate": null
+    }
+   },
+   "failure_category": null,
+   "failed_step": null,
+   "message": "",
+   "qc": null,
+   "faults": [],
+   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "ended_at": null,
+   "duration_s": null,
+   "abort_requested": false,
+   "n_events": 3,
+   "simulated": true
+  }
+ },
+ {
+  "type": "event",
+  "event": null,
+  "run": {
+   "run_id": "20261207-005425-c0b765",
+   "plan": "water_run",
+   "mode": "plain",
+   "options": {
+    "plan": "water_run",
+    "faults": [],
+    "arm": "fake",
+    "ot2": "fake",
+    "step_timeout_s": null,
+    "speed": 50.0
+   },
+   "state": "PREFLIGHT",
+   "finished": false,
+   "current_step": "preflight",
+   "steps": [
+    {
+     "id": "preflight",
+     "machine": "orchestrator",
+     "action": "preflight",
+     "description": "Check every machine is present, connected, idle, and can do its planned actions.",
+     "status": "running",
+     "attempts": 1,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_hotel_to_ot2",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "ot2_run_protocol",
+     "machine": "ot2",
+     "action": "run_protocol",
+     "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_open_tray",
+     "machine": "reader",
+     "action": "open_tray",
+     "description": "Plate reader slides its tray out so the arm can load it.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_ot2_to_reader",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm moves the filled plate from the OT-2 onto the reader tray.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_read",
+     "machine": "reader",
+     "action": "read",
+     "description": "Reader pulls the tray in, measures absorbance, pushes the tray back out, and checks every well's volume.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_reader_to_hotel",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm returns the plate to the hotel. Workcell is back where it started.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    }
+   ],
+   "machines": {
+    "arm": {
+     "state": "IDLE",
+     "detail": "connected (fake)",
+     "holding_plate": null
+    },
+    "ot2": {
+     "state": "NOT_CONNECTED",
+     "detail": "",
+     "holding_plate": null
+    },
+    "reader": {
+     "state": "NOT_CONNECTED",
+     "detail": "",
+     "holding_plate": null
+    }
+   },
+   "failure_category": null,
+   "failed_step": null,
+   "message": "",
+   "qc": null,
+   "faults": [],
+   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "ended_at": null,
+   "duration_s": null,
+   "abort_requested": false,
+   "n_events": 4,
+   "simulated": true
+  }
+ },
+ {
+  "type": "event",
+  "event": null,
+  "run": {
+   "run_id": "20261207-005425-c0b765",
+   "plan": "water_run",
+   "mode": "plain",
+   "options": {
+    "plan": "water_run",
+    "faults": [],
+    "arm": "fake",
+    "ot2": "fake",
+    "step_timeout_s": null,
+    "speed": 50.0
+   },
+   "state": "PREFLIGHT",
+   "finished": false,
+   "current_step": "preflight",
+   "steps": [
+    {
+     "id": "preflight",
+     "machine": "orchestrator",
+     "action": "preflight",
+     "description": "Check every machine is present, connected, idle, and can do its planned actions.",
+     "status": "running",
+     "attempts": 1,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_hotel_to_ot2",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "ot2_run_protocol",
+     "machine": "ot2",
+     "action": "run_protocol",
+     "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_open_tray",
+     "machine": "reader",
+     "action": "open_tray",
+     "description": "Plate reader slides its tray out so the arm can load it.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_ot2_to_reader",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm moves the filled plate from the OT-2 onto the reader tray.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_read",
+     "machine": "reader",
+     "action": "read",
+     "description": "Reader pulls the tray in, measures absorbance, pushes the tray back out, and checks every well's volume.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_reader_to_hotel",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm returns the plate to the hotel. Workcell is back where it started.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    }
+   ],
+   "machines": {
+    "arm": {
+     "state": "IDLE",
+     "detail": "connected (fake)",
+     "holding_plate": null
+    },
+    "ot2": {
+     "state": "IDLE",
+     "detail": "connected (fake)",
+     "holding_plate": null
+    },
+    "reader": {
+     "state": "NOT_CONNECTED",
+     "detail": "",
+     "holding_plate": null
+    }
+   },
+   "failure_category": null,
+   "failed_step": null,
+   "message": "",
+   "qc": null,
+   "faults": [],
+   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "ended_at": null,
+   "duration_s": null,
+   "abort_requested": false,
+   "n_events": 5,
+   "simulated": true
+  }
+ },
+ {
+  "type": "event",
+  "event": null,
+  "run": {
+   "run_id": "20261207-005425-c0b765",
+   "plan": "water_run",
+   "mode": "plain",
+   "options": {
+    "plan": "water_run",
+    "faults": [],
+    "arm": "fake",
+    "ot2": "fake",
+    "step_timeout_s": null,
+    "speed": 50.0
+   },
+   "state": "PREFLIGHT",
+   "finished": false,
+   "current_step": "preflight",
+   "steps": [
+    {
+     "id": "preflight",
+     "machine": "orchestrator",
+     "action": "preflight",
+     "description": "Check every machine is present, connected, idle, and can do its planned actions.",
+     "status": "running",
+     "attempts": 1,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_hotel_to_ot2",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "ot2_run_protocol",
+     "machine": "ot2",
+     "action": "run_protocol",
+     "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_open_tray",
+     "machine": "reader",
+     "action": "open_tray",
+     "description": "Plate reader slides its tray out so the arm can load it.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_ot2_to_reader",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm moves the filled plate from the OT-2 onto the reader tray.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_read",
+     "machine": "reader",
+     "action": "read",
+     "description": "Reader pulls the tray in, measures absorbance, pushes the tray back out, and checks every well's volume.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_reader_to_hotel",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm returns the plate to the hotel. Workcell is back where it started.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    }
+   ],
+   "machines": {
+    "arm": {
+     "state": "IDLE",
+     "detail": "connected (fake)",
+     "holding_plate": null
+    },
+    "ot2": {
+     "state": "IDLE",
+     "detail": "connected (fake)",
+     "holding_plate": null
+    },
+    "reader": {
+     "state": "IDLE",
+     "detail": "connected (fake)",
+     "holding_plate": null
+    }
+   },
+   "failure_category": null,
+   "failed_step": null,
+   "message": "",
+   "qc": null,
+   "faults": [],
+   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "ended_at": null,
+   "duration_s": null,
+   "abort_requested": false,
+   "n_events": 6,
+   "simulated": true
+  }
+ },
+ {
+  "type": "event",
+  "event": {
+   "ts": "2026-12-07T00:54:25.466+00:00",
+   "run_id": "20261207-005425-c0b765",
+   "step_id": "preflight",
+   "event": "step_ok",
+   "duration_s": 0.011,
+   "state": "PREFLIGHT"
+  },
+  "run": {
+   "run_id": "20261207-005425-c0b765",
+   "plan": "water_run",
+   "mode": "plain",
+   "options": {
+    "plan": "water_run",
+    "faults": [],
+    "arm": "fake",
+    "ot2": "fake",
+    "step_timeout_s": null,
+    "speed": 50.0
+   },
+   "state": "PREFLIGHT",
+   "finished": false,
+   "current_step": "preflight",
+   "steps": [
+    {
+     "id": "preflight",
+     "machine": "orchestrator",
+     "action": "preflight",
+     "description": "Check every machine is present, connected, idle, and can do its planned actions.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.011,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_hotel_to_ot2",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "ot2_run_protocol",
+     "machine": "ot2",
+     "action": "run_protocol",
+     "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_open_tray",
+     "machine": "reader",
+     "action": "open_tray",
+     "description": "Plate reader slides its tray out so the arm can load it.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_ot2_to_reader",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm moves the filled plate from the OT-2 onto the reader tray.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_read",
+     "machine": "reader",
+     "action": "read",
+     "description": "Reader pulls the tray in, measures absorbance, pushes the tray back out, and checks every well's volume.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_reader_to_hotel",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm returns the plate to the hotel. Workcell is back where it started.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    }
+   ],
+   "machines": {
+    "arm": {
+     "state": "IDLE",
+     "detail": "connected (fake)",
+     "holding_plate": null
+    },
+    "ot2": {
+     "state": "IDLE",
+     "detail": "connected (fake)",
+     "holding_plate": null
+    },
+    "reader": {
+     "state": "IDLE",
+     "detail": "connected (fake)",
+     "holding_plate": null
+    }
+   },
+   "failure_category": null,
+   "failed_step": null,
+   "message": "",
+   "qc": null,
+   "faults": [],
+   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "ended_at": null,
+   "duration_s": null,
+   "abort_requested": false,
+   "n_events": 7,
+   "simulated": true
+  }
+ },
+ {
+  "type": "event",
+  "event": {
+   "ts": "2026-12-07T00:54:25.466+00:00",
+   "run_id": "20261207-005425-c0b765",
+   "step_id": null,
+   "event": "state_changed",
+   "duration_s": null,
+   "state": "RUNNING",
+   "from_state": "PREFLIGHT",
+   "to_state": "RUNNING"
+  },
+  "run": {
+   "run_id": "20261207-005425-c0b765",
+   "plan": "water_run",
+   "mode": "plain",
+   "options": {
+    "plan": "water_run",
+    "faults": [],
+    "arm": "fake",
+    "ot2": "fake",
+    "step_timeout_s": null,
+    "speed": 50.0
+   },
+   "state": "RUNNING",
+   "finished": false,
+   "current_step": "preflight",
+   "steps": [
+    {
+     "id": "preflight",
+     "machine": "orchestrator",
+     "action": "preflight",
+     "description": "Check every machine is present, connected, idle, and can do its planned actions.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.011,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_hotel_to_ot2",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "ot2_run_protocol",
+     "machine": "ot2",
+     "action": "run_protocol",
+     "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_open_tray",
+     "machine": "reader",
+     "action": "open_tray",
+     "description": "Plate reader slides its tray out so the arm can load it.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_ot2_to_reader",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm moves the filled plate from the OT-2 onto the reader tray.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_read",
+     "machine": "reader",
+     "action": "read",
+     "description": "Reader pulls the tray in, measures absorbance, pushes the tray back out, and checks every well's volume.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_reader_to_hotel",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm returns the plate to the hotel. Workcell is back where it started.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    }
+   ],
+   "machines": {
+    "arm": {
+     "state": "IDLE",
+     "detail": "connected (fake)",
+     "holding_plate": null
+    },
+    "ot2": {
+     "state": "IDLE",
+     "detail": "connected (fake)",
+     "holding_plate": null
+    },
+    "reader": {
+     "state": "IDLE",
+     "detail": "connected (fake)",
+     "holding_plate": null
+    }
+   },
+   "failure_category": null,
+   "failed_step": null,
+   "message": "",
+   "qc": null,
+   "faults": [],
+   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "ended_at": null,
+   "duration_s": null,
+   "abort_requested": false,
+   "n_events": 8,
+   "simulated": true
+  }
+ },
+ {
+  "type": "event",
+  "event": {
+   "ts": "2026-12-07T00:54:25.467+00:00",
+   "run_id": "20261207-005425-c0b765",
+   "step_id": "arm_hotel_to_ot2",
+   "event": "step_started",
+   "duration_s": null,
+   "state": "RUNNING",
+   "machine": "arm",
+   "action": "move_plate",
+   "params": {
+    "source": "hotel",
+    "destination": "ot2_slot_1"
+   }
+  },
+  "run": {
+   "run_id": "20261207-005425-c0b765",
+   "plan": "water_run",
+   "mode": "plain",
+   "options": {
+    "plan": "water_run",
+    "faults": [],
+    "arm": "fake",
+    "ot2": "fake",
+    "step_timeout_s": null,
+    "speed": 50.0
+   },
+   "state": "RUNNING",
+   "finished": false,
+   "current_step": "arm_hotel_to_ot2",
+   "steps": [
+    {
+     "id": "preflight",
+     "machine": "orchestrator",
+     "action": "preflight",
+     "description": "Check every machine is present, connected, idle, and can do its planned actions.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.011,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_hotel_to_ot2",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
+     "status": "running",
+     "attempts": 1,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "ot2_run_protocol",
+     "machine": "ot2",
+     "action": "run_protocol",
+     "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_open_tray",
+     "machine": "reader",
+     "action": "open_tray",
+     "description": "Plate reader slides its tray out so the arm can load it.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_ot2_to_reader",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm moves the filled plate from the OT-2 onto the reader tray.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_read",
+     "machine": "reader",
+     "action": "read",
+     "description": "Reader pulls the tray in, measures absorbance, pushes the tray back out, and checks every well's volume.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_reader_to_hotel",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm returns the plate to the hotel. Workcell is back where it started.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    }
+   ],
+   "machines": {
+    "arm": {
+     "state": "BUSY",
+     "detail": "move_plate",
+     "holding_plate": null
+    },
+    "ot2": {
+     "state": "IDLE",
+     "detail": "connected (fake)",
+     "holding_plate": null
+    },
+    "reader": {
+     "state": "IDLE",
+     "detail": "connected (fake)",
+     "holding_plate": null
+    }
+   },
+   "failure_category": null,
+   "failed_step": null,
+   "message": "",
+   "qc": null,
+   "faults": [],
+   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "ended_at": null,
+   "duration_s": null,
+   "abort_requested": false,
+   "n_events": 9,
+   "simulated": true
+  }
+ },
+ {
+  "type": "event",
+  "event": {
+   "ts": "2026-12-07T00:54:25.488+00:00",
+   "run_id": "20261207-005425-c0b765",
+   "step_id": "arm_hotel_to_ot2",
+   "event": "step_ok",
+   "duration_s": 0.021,
+   "state": "RUNNING",
+   "attempts": 1,
+   "data": {
+    "plate_from": "hotel",
+    "plate_at": "ot2_slot_1"
+   }
+  },
+  "run": {
+   "run_id": "20261207-005425-c0b765",
+   "plan": "water_run",
+   "mode": "plain",
+   "options": {
+    "plan": "water_run",
+    "faults": [],
+    "arm": "fake",
+    "ot2": "fake",
+    "step_timeout_s": null,
+    "speed": 50.0
+   },
+   "state": "RUNNING",
+   "finished": false,
+   "current_step": "arm_hotel_to_ot2",
+   "steps": [
+    {
+     "id": "preflight",
+     "machine": "orchestrator",
+     "action": "preflight",
+     "description": "Check every machine is present, connected, idle, and can do its planned actions.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.011,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_hotel_to_ot2",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.021,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "ot2_run_protocol",
+     "machine": "ot2",
+     "action": "run_protocol",
+     "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
+     "status": "running",
+     "attempts": 1,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_open_tray",
+     "machine": "reader",
+     "action": "open_tray",
+     "description": "Plate reader slides its tray out so the arm can load it.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_ot2_to_reader",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm moves the filled plate from the OT-2 onto the reader tray.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_read",
+     "machine": "reader",
+     "action": "read",
+     "description": "Reader pulls the tray in, measures absorbance, pushes the tray back out, and checks every well's volume.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_reader_to_hotel",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm returns the plate to the hotel. Workcell is back where it started.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    }
+   ],
+   "machines": {
+    "arm": {
+     "state": "IDLE",
+     "detail": "",
+     "holding_plate": null
+    },
+    "ot2": {
+     "state": "BUSY",
+     "detail": "run_protocol",
+     "holding_plate": null
+    },
+    "reader": {
+     "state": "IDLE",
+     "detail": "connected (fake)",
+     "holding_plate": null
+    }
+   },
+   "failure_category": null,
+   "failed_step": null,
+   "message": "",
+   "qc": null,
+   "faults": [],
+   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "ended_at": null,
+   "duration_s": null,
+   "abort_requested": false,
+   "n_events": 10,
+   "simulated": true
+  }
+ },
+ {
+  "type": "event",
+  "event": {
+   "ts": "2026-12-07T00:54:25.489+00:00",
+   "run_id": "20261207-005425-c0b765",
+   "step_id": "ot2_run_protocol",
+   "event": "step_started",
+   "duration_s": null,
+   "state": "RUNNING",
+   "machine": "ot2",
+   "action": "run_protocol",
+   "params": {
+    "protocol": "protocols/water_transfer.py"
+   }
+  },
+  "run": {
+   "run_id": "20261207-005425-c0b765",
+   "plan": "water_run",
+   "mode": "plain",
+   "options": {
+    "plan": "water_run",
+    "faults": [],
+    "arm": "fake",
+    "ot2": "fake",
+    "step_timeout_s": null,
+    "speed": 50.0
+   },
+   "state": "RUNNING",
+   "finished": false,
+   "current_step": "ot2_run_protocol",
+   "steps": [
+    {
+     "id": "preflight",
+     "machine": "orchestrator",
+     "action": "preflight",
+     "description": "Check every machine is present, connected, idle, and can do its planned actions.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.011,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_hotel_to_ot2",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.021,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "ot2_run_protocol",
+     "machine": "ot2",
+     "action": "run_protocol",
+     "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
+     "status": "running",
+     "attempts": 1,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_open_tray",
+     "machine": "reader",
+     "action": "open_tray",
+     "description": "Plate reader slides its tray out so the arm can load it.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_ot2_to_reader",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm moves the filled plate from the OT-2 onto the reader tray.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_read",
+     "machine": "reader",
+     "action": "read",
+     "description": "Reader pulls the tray in, measures absorbance, pushes the tray back out, and checks every well's volume.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_reader_to_hotel",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm returns the plate to the hotel. Workcell is back where it started.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    }
+   ],
+   "machines": {
+    "arm": {
+     "state": "IDLE",
+     "detail": "",
+     "holding_plate": null
+    },
+    "ot2": {
+     "state": "BUSY",
+     "detail": "run_protocol",
+     "holding_plate": null
+    },
+    "reader": {
+     "state": "IDLE",
+     "detail": "connected (fake)",
+     "holding_plate": null
+    }
+   },
+   "failure_category": null,
+   "failed_step": null,
+   "message": "",
+   "qc": null,
+   "faults": [],
+   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "ended_at": null,
+   "duration_s": null,
+   "abort_requested": false,
+   "n_events": 11,
+   "simulated": true
+  }
+ },
+ {
+  "type": "event",
+  "event": {
+   "ts": "2026-12-07T00:54:25.530+00:00",
+   "run_id": "20261207-005425-c0b765",
+   "step_id": "ot2_run_protocol",
+   "event": "step_ok",
+   "duration_s": 0.041,
+   "state": "RUNNING",
+   "attempts": 1,
+   "data": {
+    "protocol": "protocols/water_transfer.py",
+    "simulator": "fake",
+    "wells_filled": 96
+   }
+  },
+  "run": {
+   "run_id": "20261207-005425-c0b765",
+   "plan": "water_run",
+   "mode": "plain",
+   "options": {
+    "plan": "water_run",
+    "faults": [],
+    "arm": "fake",
+    "ot2": "fake",
+    "step_timeout_s": null,
+    "speed": 50.0
+   },
+   "state": "RUNNING",
+   "finished": false,
+   "current_step": "ot2_run_protocol",
+   "steps": [
+    {
+     "id": "preflight",
+     "machine": "orchestrator",
+     "action": "preflight",
+     "description": "Check every machine is present, connected, idle, and can do its planned actions.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.011,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_hotel_to_ot2",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.021,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "ot2_run_protocol",
+     "machine": "ot2",
+     "action": "run_protocol",
+     "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.041,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_open_tray",
+     "machine": "reader",
+     "action": "open_tray",
+     "description": "Plate reader slides its tray out so the arm can load it.",
+     "status": "running",
+     "attempts": 1,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_ot2_to_reader",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm moves the filled plate from the OT-2 onto the reader tray.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_read",
+     "machine": "reader",
+     "action": "read",
+     "description": "Reader pulls the tray in, measures absorbance, pushes the tray back out, and checks every well's volume.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_reader_to_hotel",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm returns the plate to the hotel. Workcell is back where it started.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    }
+   ],
+   "machines": {
+    "arm": {
+     "state": "IDLE",
+     "detail": "",
+     "holding_plate": null
+    },
+    "ot2": {
+     "state": "IDLE",
+     "detail": "",
+     "holding_plate": null
+    },
+    "reader": {
+     "state": "BUSY",
+     "detail": "open_tray",
+     "holding_plate": null
+    }
+   },
+   "failure_category": null,
+   "failed_step": null,
+   "message": "",
+   "qc": null,
+   "faults": [],
+   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "ended_at": null,
+   "duration_s": null,
+   "abort_requested": false,
+   "n_events": 12,
+   "simulated": true
+  }
+ },
+ {
+  "type": "event",
+  "event": {
+   "ts": "2026-12-07T00:54:25.530+00:00",
+   "run_id": "20261207-005425-c0b765",
+   "step_id": "reader_open_tray",
+   "event": "step_started",
+   "duration_s": null,
+   "state": "RUNNING",
+   "machine": "reader",
+   "action": "open_tray",
+   "params": {}
+  },
+  "run": {
+   "run_id": "20261207-005425-c0b765",
+   "plan": "water_run",
+   "mode": "plain",
+   "options": {
+    "plan": "water_run",
+    "faults": [],
+    "arm": "fake",
+    "ot2": "fake",
+    "step_timeout_s": null,
+    "speed": 50.0
+   },
+   "state": "RUNNING",
+   "finished": false,
+   "current_step": "reader_open_tray",
+   "steps": [
+    {
+     "id": "preflight",
+     "machine": "orchestrator",
+     "action": "preflight",
+     "description": "Check every machine is present, connected, idle, and can do its planned actions.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.011,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_hotel_to_ot2",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.021,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "ot2_run_protocol",
+     "machine": "ot2",
+     "action": "run_protocol",
+     "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.041,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_open_tray",
+     "machine": "reader",
+     "action": "open_tray",
+     "description": "Plate reader slides its tray out so the arm can load it.",
+     "status": "running",
+     "attempts": 1,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_ot2_to_reader",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm moves the filled plate from the OT-2 onto the reader tray.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_read",
+     "machine": "reader",
+     "action": "read",
+     "description": "Reader pulls the tray in, measures absorbance, pushes the tray back out, and checks every well's volume.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_reader_to_hotel",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm returns the plate to the hotel. Workcell is back where it started.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    }
+   ],
+   "machines": {
+    "arm": {
+     "state": "IDLE",
+     "detail": "",
+     "holding_plate": null
+    },
+    "ot2": {
+     "state": "IDLE",
+     "detail": "",
+     "holding_plate": null
+    },
+    "reader": {
+     "state": "BUSY",
+     "detail": "open_tray",
+     "holding_plate": null
+    }
+   },
+   "failure_category": null,
+   "failed_step": null,
+   "message": "",
+   "qc": null,
+   "faults": [],
+   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "ended_at": null,
+   "duration_s": null,
+   "abort_requested": false,
+   "n_events": 13,
+   "simulated": true
+  }
+ },
+ {
+  "type": "event",
+  "event": {
+   "ts": "2026-12-07T00:54:25.537+00:00",
+   "run_id": "20261207-005425-c0b765",
+   "step_id": "reader_open_tray",
+   "event": "step_ok",
+   "duration_s": 0.007,
+   "state": "RUNNING",
+   "attempts": 1,
+   "data": {}
+  },
+  "run": {
+   "run_id": "20261207-005425-c0b765",
+   "plan": "water_run",
+   "mode": "plain",
+   "options": {
+    "plan": "water_run",
+    "faults": [],
+    "arm": "fake",
+    "ot2": "fake",
+    "step_timeout_s": null,
+    "speed": 50.0
+   },
+   "state": "RUNNING",
+   "finished": false,
+   "current_step": "reader_open_tray",
+   "steps": [
+    {
+     "id": "preflight",
+     "machine": "orchestrator",
+     "action": "preflight",
+     "description": "Check every machine is present, connected, idle, and can do its planned actions.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.011,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_hotel_to_ot2",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.021,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "ot2_run_protocol",
+     "machine": "ot2",
+     "action": "run_protocol",
+     "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.041,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_open_tray",
+     "machine": "reader",
+     "action": "open_tray",
+     "description": "Plate reader slides its tray out so the arm can load it.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.007,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_ot2_to_reader",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm moves the filled plate from the OT-2 onto the reader tray.",
+     "status": "running",
+     "attempts": 1,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_read",
+     "machine": "reader",
+     "action": "read",
+     "description": "Reader pulls the tray in, measures absorbance, pushes the tray back out, and checks every well's volume.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_reader_to_hotel",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm returns the plate to the hotel. Workcell is back where it started.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    }
+   ],
+   "machines": {
+    "arm": {
+     "state": "BUSY",
+     "detail": "move_plate",
+     "holding_plate": null
+    },
+    "ot2": {
+     "state": "IDLE",
+     "detail": "",
+     "holding_plate": null
+    },
+    "reader": {
+     "state": "IDLE",
+     "detail": "",
+     "holding_plate": null
+    }
+   },
+   "failure_category": null,
+   "failed_step": null,
+   "message": "",
+   "qc": null,
+   "faults": [],
+   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "ended_at": null,
+   "duration_s": null,
+   "abort_requested": false,
+   "n_events": 14,
+   "simulated": true
+  }
+ },
+ {
+  "type": "event",
+  "event": {
+   "ts": "2026-12-07T00:54:25.537+00:00",
+   "run_id": "20261207-005425-c0b765",
+   "step_id": "arm_ot2_to_reader",
+   "event": "step_started",
+   "duration_s": null,
+   "state": "RUNNING",
+   "machine": "arm",
+   "action": "move_plate",
+   "params": {
+    "source": "ot2_slot_1",
+    "destination": "reader_tray"
+   }
+  },
+  "run": {
+   "run_id": "20261207-005425-c0b765",
+   "plan": "water_run",
+   "mode": "plain",
+   "options": {
+    "plan": "water_run",
+    "faults": [],
+    "arm": "fake",
+    "ot2": "fake",
+    "step_timeout_s": null,
+    "speed": 50.0
+   },
+   "state": "RUNNING",
+   "finished": false,
+   "current_step": "arm_ot2_to_reader",
+   "steps": [
+    {
+     "id": "preflight",
+     "machine": "orchestrator",
+     "action": "preflight",
+     "description": "Check every machine is present, connected, idle, and can do its planned actions.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.011,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_hotel_to_ot2",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.021,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "ot2_run_protocol",
+     "machine": "ot2",
+     "action": "run_protocol",
+     "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.041,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_open_tray",
+     "machine": "reader",
+     "action": "open_tray",
+     "description": "Plate reader slides its tray out so the arm can load it.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.007,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_ot2_to_reader",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm moves the filled plate from the OT-2 onto the reader tray.",
+     "status": "running",
+     "attempts": 1,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_read",
+     "machine": "reader",
+     "action": "read",
+     "description": "Reader pulls the tray in, measures absorbance, pushes the tray back out, and checks every well's volume.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_reader_to_hotel",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm returns the plate to the hotel. Workcell is back where it started.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    }
+   ],
+   "machines": {
+    "arm": {
+     "state": "BUSY",
+     "detail": "move_plate",
+     "holding_plate": null
+    },
+    "ot2": {
+     "state": "IDLE",
+     "detail": "",
+     "holding_plate": null
+    },
+    "reader": {
+     "state": "IDLE",
+     "detail": "",
+     "holding_plate": null
+    }
+   },
+   "failure_category": null,
+   "failed_step": null,
+   "message": "",
+   "qc": null,
+   "faults": [],
+   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "ended_at": null,
+   "duration_s": null,
+   "abort_requested": false,
+   "n_events": 15,
+   "simulated": true
+  }
+ },
+ {
+  "type": "event",
+  "event": {
+   "ts": "2026-12-07T00:54:25.558+00:00",
+   "run_id": "20261207-005425-c0b765",
+   "step_id": "arm_ot2_to_reader",
+   "event": "step_ok",
+   "duration_s": 0.021,
+   "state": "RUNNING",
+   "attempts": 1,
+   "data": {
+    "plate_from": "ot2_slot_1",
+    "plate_at": "reader_tray"
+   }
+  },
+  "run": {
+   "run_id": "20261207-005425-c0b765",
+   "plan": "water_run",
+   "mode": "plain",
+   "options": {
+    "plan": "water_run",
+    "faults": [],
+    "arm": "fake",
+    "ot2": "fake",
+    "step_timeout_s": null,
+    "speed": 50.0
+   },
+   "state": "RUNNING",
+   "finished": false,
+   "current_step": "arm_ot2_to_reader",
+   "steps": [
+    {
+     "id": "preflight",
+     "machine": "orchestrator",
+     "action": "preflight",
+     "description": "Check every machine is present, connected, idle, and can do its planned actions.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.011,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_hotel_to_ot2",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.021,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "ot2_run_protocol",
+     "machine": "ot2",
+     "action": "run_protocol",
+     "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.041,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_open_tray",
+     "machine": "reader",
+     "action": "open_tray",
+     "description": "Plate reader slides its tray out so the arm can load it.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.007,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_ot2_to_reader",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm moves the filled plate from the OT-2 onto the reader tray.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.021,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_read",
+     "machine": "reader",
+     "action": "read",
+     "description": "Reader pulls the tray in, measures absorbance, pushes the tray back out, and checks every well's volume.",
+     "status": "running",
+     "attempts": 1,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_reader_to_hotel",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm returns the plate to the hotel. Workcell is back where it started.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    }
+   ],
+   "machines": {
+    "arm": {
+     "state": "IDLE",
+     "detail": "",
+     "holding_plate": null
+    },
+    "ot2": {
+     "state": "IDLE",
+     "detail": "",
+     "holding_plate": null
+    },
+    "reader": {
+     "state": "BUSY",
+     "detail": "read",
+     "holding_plate": null
+    }
+   },
+   "failure_category": null,
+   "failed_step": null,
+   "message": "",
+   "qc": null,
+   "faults": [],
+   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "ended_at": null,
+   "duration_s": null,
+   "abort_requested": false,
+   "n_events": 16,
+   "simulated": true
+  }
+ },
+ {
+  "type": "event",
+  "event": {
+   "ts": "2026-12-07T00:54:25.558+00:00",
+   "run_id": "20261207-005425-c0b765",
+   "step_id": "reader_read",
+   "event": "step_started",
+   "duration_s": null,
+   "state": "RUNNING",
+   "machine": "reader",
+   "action": "read",
+   "params": {
+    "wavelength_nm": 600,
+    "wells": "all",
+    "expected_volume_ul": 100,
+    "tolerance_pct": 5,
+    "dye_abs_per_cm": 1.0
+   }
+  },
+  "run": {
+   "run_id": "20261207-005425-c0b765",
+   "plan": "water_run",
+   "mode": "plain",
+   "options": {
+    "plan": "water_run",
+    "faults": [],
+    "arm": "fake",
+    "ot2": "fake",
+    "step_timeout_s": null,
+    "speed": 50.0
+   },
+   "state": "RUNNING",
+   "finished": false,
+   "current_step": "reader_read",
+   "steps": [
+    {
+     "id": "preflight",
+     "machine": "orchestrator",
+     "action": "preflight",
+     "description": "Check every machine is present, connected, idle, and can do its planned actions.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.011,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_hotel_to_ot2",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.021,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "ot2_run_protocol",
+     "machine": "ot2",
+     "action": "run_protocol",
+     "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.041,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_open_tray",
+     "machine": "reader",
+     "action": "open_tray",
+     "description": "Plate reader slides its tray out so the arm can load it.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.007,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_ot2_to_reader",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm moves the filled plate from the OT-2 onto the reader tray.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.021,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_read",
+     "machine": "reader",
+     "action": "read",
+     "description": "Reader pulls the tray in, measures absorbance, pushes the tray back out, and checks every well's volume.",
+     "status": "running",
+     "attempts": 1,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_reader_to_hotel",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm returns the plate to the hotel. Workcell is back where it started.",
+     "status": "pending",
+     "attempts": 0,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    }
+   ],
+   "machines": {
+    "arm": {
+     "state": "IDLE",
+     "detail": "",
+     "holding_plate": null
+    },
+    "ot2": {
+     "state": "IDLE",
+     "detail": "",
+     "holding_plate": null
+    },
+    "reader": {
+     "state": "BUSY",
+     "detail": "read",
+     "holding_plate": null
+    }
+   },
+   "failure_category": null,
+   "failed_step": null,
+   "message": "",
+   "qc": null,
+   "faults": [],
+   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "ended_at": null,
+   "duration_s": null,
+   "abort_requested": false,
+   "n_events": 17,
+   "simulated": true
+  }
+ },
+ {
+  "type": "event",
+  "event": {
+   "ts": "2026-12-07T00:54:25.580+00:00",
+   "run_id": "20261207-005425-c0b765",
+   "step_id": "reader_read",
+   "event": "step_ok",
+   "duration_s": 0.022,
+   "state": "RUNNING",
+   "attempts": 1,
+   "data": {
+    "wavelength_nm": 600,
+    "absorbance": "<96 values>",
+    "estimated_volume_ul": "<96 values>",
+    "qc": {
+     "passed": true,
+     "expected_volume_ul": 100.0,
+     "tolerance_pct": 5.0,
+     "wells_checked": 96,
+     "wells_out_of_tolerance": [],
+     "mean_ul": 100.1,
+     "min_ul": 98.3,
+     "max_ul": 102.0,
+     "cv_pct": 0.69
+    }
+   }
+  },
+  "run": {
+   "run_id": "20261207-005425-c0b765",
+   "plan": "water_run",
+   "mode": "plain",
+   "options": {
+    "plan": "water_run",
+    "faults": [],
+    "arm": "fake",
+    "ot2": "fake",
+    "step_timeout_s": null,
+    "speed": 50.0
+   },
+   "state": "RUNNING",
+   "finished": false,
+   "current_step": "reader_read",
+   "steps": [
+    {
+     "id": "preflight",
+     "machine": "orchestrator",
+     "action": "preflight",
+     "description": "Check every machine is present, connected, idle, and can do its planned actions.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.011,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_hotel_to_ot2",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.021,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "ot2_run_protocol",
+     "machine": "ot2",
+     "action": "run_protocol",
+     "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.041,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_open_tray",
+     "machine": "reader",
+     "action": "open_tray",
+     "description": "Plate reader slides its tray out so the arm can load it.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.007,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_ot2_to_reader",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm moves the filled plate from the OT-2 onto the reader tray.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.021,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_read",
+     "machine": "reader",
+     "action": "read",
+     "description": "Reader pulls the tray in, measures absorbance, pushes the tray back out, and checks every well's volume.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.022,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_reader_to_hotel",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm returns the plate to the hotel. Workcell is back where it started.",
+     "status": "running",
+     "attempts": 1,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    }
+   ],
+   "machines": {
+    "arm": {
+     "state": "BUSY",
+     "detail": "move_plate",
+     "holding_plate": null
+    },
+    "ot2": {
+     "state": "IDLE",
+     "detail": "",
+     "holding_plate": null
+    },
+    "reader": {
+     "state": "IDLE",
+     "detail": "",
+     "holding_plate": null
+    }
+   },
+   "failure_category": null,
+   "failed_step": null,
+   "message": "",
+   "qc": null,
+   "faults": [],
+   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "ended_at": null,
+   "duration_s": null,
+   "abort_requested": false,
+   "n_events": 18,
+   "simulated": true
+  }
+ },
+ {
+  "type": "event",
+  "event": {
+   "ts": "2026-12-07T00:54:25.581+00:00",
+   "run_id": "20261207-005425-c0b765",
+   "step_id": "arm_reader_to_hotel",
+   "event": "step_started",
+   "duration_s": null,
+   "state": "RUNNING",
+   "machine": "arm",
+   "action": "move_plate",
+   "params": {
+    "source": "reader_tray",
+    "destination": "hotel"
+   }
+  },
+  "run": {
+   "run_id": "20261207-005425-c0b765",
+   "plan": "water_run",
+   "mode": "plain",
+   "options": {
+    "plan": "water_run",
+    "faults": [],
+    "arm": "fake",
+    "ot2": "fake",
+    "step_timeout_s": null,
+    "speed": 50.0
+   },
+   "state": "RUNNING",
+   "finished": false,
+   "current_step": "arm_reader_to_hotel",
+   "steps": [
+    {
+     "id": "preflight",
+     "machine": "orchestrator",
+     "action": "preflight",
+     "description": "Check every machine is present, connected, idle, and can do its planned actions.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.011,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_hotel_to_ot2",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.021,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "ot2_run_protocol",
+     "machine": "ot2",
+     "action": "run_protocol",
+     "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.041,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_open_tray",
+     "machine": "reader",
+     "action": "open_tray",
+     "description": "Plate reader slides its tray out so the arm can load it.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.007,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_ot2_to_reader",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm moves the filled plate from the OT-2 onto the reader tray.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.021,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_read",
+     "machine": "reader",
+     "action": "read",
+     "description": "Reader pulls the tray in, measures absorbance, pushes the tray back out, and checks every well's volume.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.022,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_reader_to_hotel",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm returns the plate to the hotel. Workcell is back where it started.",
+     "status": "running",
+     "attempts": 1,
+     "duration_s": null,
+     "error": null,
+     "sim_seconds": null
+    }
+   ],
+   "machines": {
+    "arm": {
+     "state": "BUSY",
+     "detail": "move_plate",
+     "holding_plate": null
+    },
+    "ot2": {
+     "state": "IDLE",
+     "detail": "",
+     "holding_plate": null
+    },
+    "reader": {
+     "state": "IDLE",
+     "detail": "",
+     "holding_plate": null
+    }
+   },
+   "failure_category": null,
+   "failed_step": null,
+   "message": "",
+   "qc": null,
+   "faults": [],
+   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "ended_at": null,
+   "duration_s": null,
+   "abort_requested": false,
+   "n_events": 19,
+   "simulated": true
+  }
+ },
+ {
+  "type": "event",
+  "event": {
+   "ts": "2026-12-07T00:54:25.601+00:00",
+   "run_id": "20261207-005425-c0b765",
+   "step_id": "arm_reader_to_hotel",
+   "event": "step_ok",
+   "duration_s": 0.021,
+   "state": "RUNNING",
+   "attempts": 1,
+   "data": {
+    "plate_from": "reader_tray",
+    "plate_at": "hotel"
+   }
+  },
+  "run": {
+   "run_id": "20261207-005425-c0b765",
+   "plan": "water_run",
+   "mode": "plain",
+   "options": {
+    "plan": "water_run",
+    "faults": [],
+    "arm": "fake",
+    "ot2": "fake",
+    "step_timeout_s": null,
+    "speed": 50.0
+   },
+   "state": "RUNNING",
+   "finished": false,
+   "current_step": "arm_reader_to_hotel",
+   "steps": [
+    {
+     "id": "preflight",
+     "machine": "orchestrator",
+     "action": "preflight",
+     "description": "Check every machine is present, connected, idle, and can do its planned actions.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.011,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_hotel_to_ot2",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.021,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "ot2_run_protocol",
+     "machine": "ot2",
+     "action": "run_protocol",
+     "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.041,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_open_tray",
+     "machine": "reader",
+     "action": "open_tray",
+     "description": "Plate reader slides its tray out so the arm can load it.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.007,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_ot2_to_reader",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm moves the filled plate from the OT-2 onto the reader tray.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.021,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_read",
+     "machine": "reader",
+     "action": "read",
+     "description": "Reader pulls the tray in, measures absorbance, pushes the tray back out, and checks every well's volume.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.022,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_reader_to_hotel",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm returns the plate to the hotel. Workcell is back where it started.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.021,
+     "error": null,
+     "sim_seconds": null
+    }
+   ],
+   "machines": {
+    "arm": {
+     "state": "IDLE",
+     "detail": "",
+     "holding_plate": null
+    },
+    "ot2": {
+     "state": "IDLE",
+     "detail": "",
+     "holding_plate": null
+    },
+    "reader": {
+     "state": "IDLE",
+     "detail": "",
+     "holding_plate": null
+    }
+   },
+   "failure_category": null,
+   "failed_step": null,
+   "message": "",
+   "qc": null,
+   "faults": [],
+   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "ended_at": null,
+   "duration_s": null,
+   "abort_requested": false,
+   "n_events": 20,
+   "simulated": true
+  }
+ },
+ {
+  "type": "event",
+  "event": {
+   "ts": "2026-12-07T00:54:25.602+00:00",
+   "run_id": "20261207-005425-c0b765",
+   "step_id": null,
+   "event": "state_changed",
+   "duration_s": null,
+   "state": "DONE",
+   "from_state": "RUNNING",
+   "to_state": "DONE"
+  },
+  "run": {
+   "run_id": "20261207-005425-c0b765",
+   "plan": "water_run",
+   "mode": "plain",
+   "options": {
+    "plan": "water_run",
+    "faults": [],
+    "arm": "fake",
+    "ot2": "fake",
+    "step_timeout_s": null,
+    "speed": 50.0
+   },
+   "state": "DONE",
+   "finished": false,
+   "current_step": "arm_reader_to_hotel",
+   "steps": [
+    {
+     "id": "preflight",
+     "machine": "orchestrator",
+     "action": "preflight",
+     "description": "Check every machine is present, connected, idle, and can do its planned actions.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.011,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_hotel_to_ot2",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.021,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "ot2_run_protocol",
+     "machine": "ot2",
+     "action": "run_protocol",
+     "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.041,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_open_tray",
+     "machine": "reader",
+     "action": "open_tray",
+     "description": "Plate reader slides its tray out so the arm can load it.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.007,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_ot2_to_reader",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm moves the filled plate from the OT-2 onto the reader tray.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.021,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_read",
+     "machine": "reader",
+     "action": "read",
+     "description": "Reader pulls the tray in, measures absorbance, pushes the tray back out, and checks every well's volume.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.022,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_reader_to_hotel",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm returns the plate to the hotel. Workcell is back where it started.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.021,
+     "error": null,
+     "sim_seconds": null
+    }
+   ],
+   "machines": {
+    "arm": {
+     "state": "IDLE",
+     "detail": "",
+     "holding_plate": null
+    },
+    "ot2": {
+     "state": "IDLE",
+     "detail": "",
+     "holding_plate": null
+    },
+    "reader": {
+     "state": "IDLE",
+     "detail": "",
+     "holding_plate": null
+    }
+   },
+   "failure_category": null,
+   "failed_step": null,
+   "message": "",
+   "qc": null,
+   "faults": [],
+   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "ended_at": null,
+   "duration_s": null,
+   "abort_requested": false,
+   "n_events": 21,
+   "simulated": true
+  }
+ },
+ {
+  "type": "event",
+  "event": {
+   "ts": "2026-12-07T00:54:25.602+00:00",
+   "run_id": "20261207-005425-c0b765",
+   "step_id": null,
+   "event": "qc_result",
+   "duration_s": null,
+   "state": "DONE",
+   "passed": true,
+   "checks": {
+    "reader_read": {
+     "passed": true,
+     "expected_volume_ul": 100.0,
+     "tolerance_pct": 5.0,
+     "wells_checked": 96,
+     "wells_out_of_tolerance": [],
+     "mean_ul": 100.1,
+     "min_ul": 98.3,
+     "max_ul": 102.0,
+     "cv_pct": 0.69
+    }
+   }
+  },
+  "run": {
+   "run_id": "20261207-005425-c0b765",
+   "plan": "water_run",
+   "mode": "plain",
+   "options": {
+    "plan": "water_run",
+    "faults": [],
+    "arm": "fake",
+    "ot2": "fake",
+    "step_timeout_s": null,
+    "speed": 50.0
+   },
+   "state": "DONE",
+   "finished": false,
+   "current_step": "arm_reader_to_hotel",
+   "steps": [
+    {
+     "id": "preflight",
+     "machine": "orchestrator",
+     "action": "preflight",
+     "description": "Check every machine is present, connected, idle, and can do its planned actions.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.011,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_hotel_to_ot2",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.021,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "ot2_run_protocol",
+     "machine": "ot2",
+     "action": "run_protocol",
+     "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.041,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_open_tray",
+     "machine": "reader",
+     "action": "open_tray",
+     "description": "Plate reader slides its tray out so the arm can load it.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.007,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_ot2_to_reader",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm moves the filled plate from the OT-2 onto the reader tray.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.021,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_read",
+     "machine": "reader",
+     "action": "read",
+     "description": "Reader pulls the tray in, measures absorbance, pushes the tray back out, and checks every well's volume.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.022,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_reader_to_hotel",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm returns the plate to the hotel. Workcell is back where it started.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.021,
+     "error": null,
+     "sim_seconds": null
+    }
+   ],
+   "machines": {
+    "arm": {
+     "state": "IDLE",
+     "detail": "",
+     "holding_plate": null
+    },
+    "ot2": {
+     "state": "IDLE",
+     "detail": "",
+     "holding_plate": null
+    },
+    "reader": {
+     "state": "IDLE",
+     "detail": "",
+     "holding_plate": null
+    }
+   },
+   "failure_category": null,
+   "failed_step": null,
+   "message": "",
+   "qc": {
+    "passed": true,
+    "checks": {
+     "reader_read": {
+      "passed": true,
+      "expected_volume_ul": 100.0,
+      "tolerance_pct": 5.0,
+      "wells_checked": 96,
+      "wells_out_of_tolerance": [],
+      "mean_ul": 100.1,
+      "min_ul": 98.3,
+      "max_ul": 102.0,
+      "cv_pct": 0.69
+     }
+    }
+   },
+   "faults": [],
+   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "ended_at": null,
+   "duration_s": null,
+   "abort_requested": false,
+   "n_events": 22,
+   "simulated": true
+  }
+ },
+ {
+  "type": "event",
+  "event": {
+   "ts": "2026-12-07T00:54:25.602+00:00",
+   "run_id": "20261207-005425-c0b765",
+   "step_id": null,
+   "event": "run_done",
+   "duration_s": 0.148,
+   "state": "DONE",
+   "qc_passed": true
+  },
+  "run": {
+   "run_id": "20261207-005425-c0b765",
+   "plan": "water_run",
+   "mode": "plain",
+   "options": {
+    "plan": "water_run",
+    "faults": [],
+    "arm": "fake",
+    "ot2": "fake",
+    "step_timeout_s": null,
+    "speed": 50.0
+   },
+   "state": "DONE",
+   "finished": true,
+   "current_step": null,
+   "steps": [
+    {
+     "id": "preflight",
+     "machine": "orchestrator",
+     "action": "preflight",
+     "description": "Check every machine is present, connected, idle, and can do its planned actions.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.011,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_hotel_to_ot2",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.021,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "ot2_run_protocol",
+     "machine": "ot2",
+     "action": "run_protocol",
+     "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.041,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_open_tray",
+     "machine": "reader",
+     "action": "open_tray",
+     "description": "Plate reader slides its tray out so the arm can load it.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.007,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_ot2_to_reader",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm moves the filled plate from the OT-2 onto the reader tray.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.021,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_read",
+     "machine": "reader",
+     "action": "read",
+     "description": "Reader pulls the tray in, measures absorbance, pushes the tray back out, and checks every well's volume.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.022,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_reader_to_hotel",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm returns the plate to the hotel. Workcell is back where it started.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.021,
+     "error": null,
+     "sim_seconds": null
+    }
+   ],
+   "machines": {
+    "arm": {
+     "state": "IDLE",
+     "detail": "",
+     "holding_plate": null
+    },
+    "ot2": {
+     "state": "IDLE",
+     "detail": "",
+     "holding_plate": null
+    },
+    "reader": {
+     "state": "IDLE",
+     "detail": "",
+     "holding_plate": null
+    }
+   },
+   "failure_category": null,
+   "failed_step": null,
+   "message": "all steps completed",
+   "qc": {
+    "passed": true,
+    "checks": {
+     "reader_read": {
+      "passed": true,
+      "expected_volume_ul": 100.0,
+      "tolerance_pct": 5.0,
+      "wells_checked": 96,
+      "wells_out_of_tolerance": [],
+      "mean_ul": 100.1,
+      "min_ul": 98.3,
+      "max_ul": 102.0,
+      "cv_pct": 0.69
+     }
+    }
+   },
+   "faults": [],
+   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "ended_at": "2026-12-07T00:54:25.602+00:00",
+   "duration_s": 0.148,
+   "abort_requested": false,
+   "n_events": 23,
+   "simulated": true
+  }
+ },
+ {
+  "type": "run_finished",
+  "run": {
+   "run_id": "20261207-005425-c0b765",
+   "plan": "water_run",
+   "mode": "plain",
+   "options": {
+    "plan": "water_run",
+    "faults": [],
+    "arm": "fake",
+    "ot2": "fake",
+    "step_timeout_s": null,
+    "speed": 50.0
+   },
+   "state": "DONE",
+   "finished": true,
+   "current_step": null,
+   "steps": [
+    {
+     "id": "preflight",
+     "machine": "orchestrator",
+     "action": "preflight",
+     "description": "Check every machine is present, connected, idle, and can do its planned actions.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.011,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_hotel_to_ot2",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.021,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "ot2_run_protocol",
+     "machine": "ot2",
+     "action": "run_protocol",
+     "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.041,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_open_tray",
+     "machine": "reader",
+     "action": "open_tray",
+     "description": "Plate reader slides its tray out so the arm can load it.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.007,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_ot2_to_reader",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm moves the filled plate from the OT-2 onto the reader tray.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.021,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "reader_read",
+     "machine": "reader",
+     "action": "read",
+     "description": "Reader pulls the tray in, measures absorbance, pushes the tray back out, and checks every well's volume.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.022,
+     "error": null,
+     "sim_seconds": null
+    },
+    {
+     "id": "arm_reader_to_hotel",
+     "machine": "arm",
+     "action": "move_plate",
+     "description": "Arm returns the plate to the hotel. Workcell is back where it started.",
+     "status": "ok",
+     "attempts": 1,
+     "duration_s": 0.021,
+     "error": null,
+     "sim_seconds": null
+    }
+   ],
+   "machines": {
+    "arm": {
+     "state": "IDLE",
+     "detail": "",
+     "holding_plate": null
+    },
+    "ot2": {
+     "state": "IDLE",
+     "detail": "",
+     "holding_plate": null
+    },
+    "reader": {
+     "state": "IDLE",
+     "detail": "",
+     "holding_plate": null
+    }
+   },
+   "failure_category": null,
+   "failed_step": null,
+   "message": "all steps completed",
+   "qc": {
+    "passed": true,
+    "checks": {
+     "reader_read": {
+      "passed": true,
+      "expected_volume_ul": 100.0,
+      "tolerance_pct": 5.0,
+      "wells_checked": 96,
+      "wells_out_of_tolerance": [],
+      "mean_ul": 100.1,
+      "min_ul": 98.3,
+      "max_ul": 102.0,
+      "cv_pct": 0.69
+     }
+    }
+   },
+   "faults": [],
+   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "ended_at": "2026-12-07T00:54:25.602+00:00",
+   "duration_s": 0.148,
+   "abort_requested": false,
+   "n_events": 23,
+   "simulated": true
+  }
+ }
+]

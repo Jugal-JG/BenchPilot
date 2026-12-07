@@ -1,0 +1,52 @@
+{
+ "step_faults": [
+  {
+   "kind": "hang",
+   "text": "the machine stops answering until it is aborted (the step times out)"
+  },
+  {
+   "kind": "error",
+   "text": "the machine reports a failure that can't be retried"
+  },
+  {
+   "kind": "transient",
+   "text": "the machine reports a 'try again' failure (retried if the step allows)"
+  },
+  {
+   "kind": "drop_plate",
+   "text": "the arm drops the plate mid-move (plate moves only)"
+  },
+  {
+   "kind": "disconnect",
+   "text": "the connection to the machine is lost mid-step"
+  }
+ ],
+ "machine_faults": [
+  {
+   "kind": "connect_fail",
+   "text": "the machine can't connect during preflight"
+  },
+  {
+   "kind": "status_glitch",
+   "text": "the machine says BUSY a few times before IDLE (preflight retries)"
+  },
+  {
+   "kind": "abort_hang",
+   "text": "the machine's abort itself never returns"
+  }
+ ],
+ "categories": {
+  "PREFLIGHT_FAILED": "a machine was missing, not ready or misconfigured before anything moved",
+  "TIMEOUT": "a step took longer than its timeout",
+  "PLATE_DROPPED": "the arm lost the plate",
+  "DISCONNECTED": "contact with a machine was lost mid-run",
+  "DRIVER_ERROR": "a machine reported a failure",
+  "DRIVER_EXCEPTION": "driver code crashed (a bug)",
+  "OPERATOR_ABORT": "a person stopped the run"
+ },
+ "rules": [
+  "step faults go on a step (not preflight); drop_plate only on move_plate steps",
+  "machine faults go on a machine",
+  "the OT-2's faults need the stand-in OT-2 (ot2: fake): Opentrons' simulator can't take them"
+ ]
+}
