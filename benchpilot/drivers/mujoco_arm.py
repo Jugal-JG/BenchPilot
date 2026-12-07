@@ -37,7 +37,7 @@ from __future__ import annotations
 import threading
 import time
 from collections import Counter
-from typing import Any
+from typing import Any, Callable
 
 from ..faults import FaultInjector, FaultKind
 from ..sim.bench import Bench, BenchAborted, BenchError
@@ -72,6 +72,12 @@ class MujocoArm(Driver):
         self.speed = speed
         self.bench: Bench | None = None  # built by build() or the first connect()
         self.viewer = None  # a mujoco.viewer handle, if a window is open
+        #: Called with {"kind": "frame", "t", "p"} about 30 times per simulated second (plus "key": True
+        #: on a frame that must not be skipped, like the end of a move), and with
+        #: {"kind": "wells", "rgb"} when the wells change colour: the dashboard's 3D view
+        #: (benchpilot/sim/view3d.py). Called on the physics thread; it must be quick.
+        self.motion: Callable[[dict[str, Any]], None] | None = None
+        self._tap = None
         self.executions: Counter[str] = Counter()  # step_id -> how many times execute() ran it
         self.abort_calls = 0
         self.moves: list[dict[str, Any]] = []  # one entry per finished move (simulation numbers)
@@ -89,8 +95,9 @@ class MujocoArm(Driver):
         if self.bench is None:
             self.bench = Bench(start="park", speed=self.speed, should_stop=self._abort.is_set,
                                zone_holder=lambda: self.world.zone.holder, zone_owner=self.name,
-                               on_step=self._sync_viewer)
+                               on_step=self._on_step)
             self.bench.tint_wells(self.world.plate.volumes_ul)
+            self._emit_motion(force=True, wells=True)
         return self.bench
 
     # --- the contract -------------------------------------------------------------
@@ -170,6 +177,7 @@ class MujocoArm(Driver):
             self._release_zone_if_clear()
             self._physics.release()
             self._sync_viewer(force=True)
+            self._emit_motion(force=True)
         if result.ok:
             self._set(DriverState.IDLE, "ready")
         elif self._state == DriverState.BUSY:
@@ -291,6 +299,38 @@ class MujocoArm(Driver):
                 volumes = dict(self.world.plate.volumes_ul)
             self.bench.tint_wells(volumes)
             self._sync_viewer(force=True)
+            self._emit_motion(force=True, wells=True)
+
+    def watch(self, sink: Callable[[dict[str, Any]], None] | None) -> None:
+        """Send the 3D view's frames to `sink` from now on (None: stop). If the bench is
+        already built, the current pose and well colours go out straight away."""
+        self.motion = sink
+        if self.bench is not None:
+            self._emit_motion(force=True, wells=True)
+
+    def _on_step(self) -> None:
+        """After every physics step: refresh an open viewer window, send a 3D-view frame when due."""
+        self._sync_viewer()
+        self._emit_motion()
+
+    def _emit_motion(self, force: bool = False, wells: bool = False) -> None:
+        sink, b = self.motion, self.bench
+        if sink is None or b is None:
+            return
+        try:
+            if self._tap is None:
+                from ..sim.view3d import MotionTap
+
+                self._tap = MotionTap(b.m)
+            if wells:
+                sink({"kind": "wells", **self._tap.wells(b.m)})
+            if force or self._tap.due(b.d.time):
+                frame = {"kind": "frame", **self._tap.frame(b.d)}
+                if force:
+                    frame["key"] = True  # a pose worth keeping (e.g. the end of a move): never skipped
+                sink(frame)
+        except Exception:
+            self.motion = None  # a broken display must never break the arm's move
 
     def _sync_viewer(self, force: bool = False) -> None:
         v = self.viewer

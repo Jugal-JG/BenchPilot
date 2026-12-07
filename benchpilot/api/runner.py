@@ -16,7 +16,10 @@ Every number it reports is a simulation number.
 
 from __future__ import annotations
 
+import gzip
+import json
 import threading
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Literal, Protocol
@@ -32,6 +35,11 @@ from ..runlog import new_run_id
 from .live import SHOWN_EVENTS, RunView, compact, view_from_log
 
 HISTORY_LIMIT = 200
+#: s of wall time between two 3D-view frames pushed to the browser (at most 30 a second;
+#: a run going faster than real time is shown fast-forward, every frame is still recorded)
+PUSH_DT = 1.0 / 30.0
+#: The 3D view's recording of a run, next to its log: runs/<run_id>.motion.json.gz
+MOTION_SUFFIX = ".motion.json.gz"
 
 
 class RunOptions(BaseModel):
@@ -46,6 +54,10 @@ class RunOptions(BaseModel):
                                          description="replace every step's timeout (and make retry delays 0), "
                                                      "e.g. 3 so a hang fault takes seconds")
     speed: float = Field(default=1.0, gt=0, le=1000, description="speed of the fake machines (not the MuJoCo arm)")
+    arm_speed: float | None = Field(default=None, gt=0, le=100,
+                                    description="pace of the MuJoCo arm as a multiple of real time, e.g. 1 so the "
+                                                "dashboard's 3D view shows the moves at their simulated speed; "
+                                                "none: as fast as the computer can")
 
 
 class RunBusy(RuntimeError):
@@ -73,7 +85,7 @@ class PlainBackend:
     def make_drivers(self, plan: Plan, opts: RunOptions, base_dir: Path) -> dict[str, Driver]:
         faults = [parse_fault(f) for f in opts.faults]
         return make_drivers(ot2=opts.ot2, arm=opts.arm, base_dir=base_dir, time_scale=1.0 / opts.speed,
-                            faults=faults, ot2_python=self.ot2_python)
+                            faults=faults, ot2_python=self.ot2_python, arm_speed=opts.arm_speed)
 
 
 class RunManager:
@@ -92,6 +104,15 @@ class RunManager:
         self._view: RunView | None = None  # the current run, or the last one this server started
         self._result: RunResult | None = None
         self._listeners: list[Callable[[dict[str, Any]], None]] = []
+        # the dashboard's 3D view (see push_motion)
+        self._motion_lock = threading.Lock()
+        self._motion_run: str | None = None  # the run the frames belong to
+        self._last_frame: dict[str, Any] | None = None
+        self._last_wells: list[Any] | None = None
+        self._recording: dict[str, Any] | None = None  # the current run's frames, written when it ends
+        self._last_push = 0.0
+        #: s to wait after a run ends for frames still on their way (ROS 2 topics)
+        self.motion_grace_s = 0.5 if backend.mode == "ros" else 0.0
 
     @property
     def mode(self) -> str:
@@ -150,6 +171,12 @@ class RunManager:
                 run_info["step_timeout_s"] = opts.step_timeout_s
             orch = Orchestrator(plan, drivers, runs_dir=self.runs_dir, run_id=run_id, run_info=run_info,
                                 on_event=lambda rec: self._on_event(view, rec))
+            with self._motion_lock:
+                self._motion_run, self._last_frame, self._last_wells = run_id, None, None
+                self._recording = {"frames": [], "wells": []}
+            arm = drivers.get("arm")
+            if callable(getattr(arm, "watch", None)):  # the MuJoCo arm in this process (plain mode)
+                arm.watch(self.push_motion)
             self._orch, self._view, self._result = orch, view, None
             self._thread = threading.Thread(target=self._run, args=(orch,), name=f"run-{run_id}", daemon=True)
             self._thread.start()
@@ -160,6 +187,7 @@ class RunManager:
         with self._lock:
             if self._orch is orch:
                 self._result = result
+        self._finish_motion(orch.run_id)
         self._broadcast({"type": "run_finished", "run": self._view.to_dict(events=False) if self._view else None})
 
     def _on_event(self, view: RunView, record: dict[str, Any]) -> None:
@@ -249,6 +277,88 @@ class RunManager:
                         "outcome": s.outcome, "failed_step": s.failed_step, "duration_s": s.duration_s,
                         "qc_passed": s.qc_passed, "scenario": s.scenario})
         return out
+
+    # --- the 3D view ----------------------------------------------------------------------
+
+    def push_motion(self, msg: dict[str, Any]) -> None:
+        """One message from the MuJoCo arm (benchpilot/sim/view3d.py): {"kind": "frame", "t", "p"}
+        or {"kind": "wells", "rgb"}. Called on the physics thread (plain mode) or by the ROS 2
+        subscription (ROS mode). Recorded for the current run, and pushed to the dashboard
+        (frames at most PUSH_DT apart in wall time; key frames and well colours always)."""
+        kind = msg.get("kind")
+        with self._motion_lock:
+            run_id = self._motion_run
+            if run_id is None:
+                return
+            rec = self._recording
+            if kind == "frame":
+                frame = {"t": msg.get("t"), "p": msg.get("p")}
+                self._last_frame = frame
+                if rec is not None:
+                    rec["frames"].append([frame["t"], *frame["p"]])
+                now = time.monotonic()
+                if not msg.get("key") and now - self._last_push < PUSH_DT:
+                    return
+                self._last_push = now
+                out = {"type": "bench", "run_id": run_id, **frame}
+            elif kind == "wells":
+                self._last_wells = msg.get("rgb")
+                if rec is not None:
+                    t = self._last_frame["t"] if self._last_frame else 0.0
+                    rec["wells"].append({"t": t, "rgb": self._last_wells})
+                out = {"type": "bench_wells", "run_id": run_id, "rgb": self._last_wells}
+            else:
+                return
+        self._broadcast(out)
+
+    def bench_now(self) -> dict[str, Any] | None:
+        """The 3D view's latest pose and well colours (for a page that has just opened)."""
+        with self._motion_lock:
+            if self._motion_run is None or self._last_frame is None:
+                return None
+            return {"run_id": self._motion_run, "frame": self._last_frame, "wells": self._last_wells}
+
+    def _finish_motion(self, run_id: str) -> None:
+        """The run ended: push its last pose and write its recording next to its log."""
+        if self.motion_grace_s:
+            time.sleep(self.motion_grace_s)
+        with self._motion_lock:
+            rec, self._recording = self._recording, None
+            last = self._last_frame if self._motion_run == run_id else None
+        if last is not None:
+            self._broadcast({"type": "bench", "run_id": run_id, **last})
+        if not rec or not rec["frames"]:
+            return  # the stand-in arm: nothing to draw
+        try:
+            from ..sim.view3d import FRAME_DT, scene_for_browser
+
+            scene = scene_for_browser()
+            data = {"version": 1, "run_id": run_id, "simulated": True, "frame_dt": FRAME_DT,
+                    "bodies": [scene["bodies"][b]["name"] for b in scene["dynamic"]],
+                    "wells_order": scene["wells"], "frames": rec["frames"], "wells": rec["wells"]}
+            self.runs_dir.mkdir(parents=True, exist_ok=True)
+            path = self.runs_dir / f"{run_id}{MOTION_SUFFIX}"
+            with gzip.open(path, "wt", encoding="utf-8") as f:
+                json.dump(data, f, separators=(",", ":"))
+        except Exception:
+            pass  # the recording is a nice-to-have; the run's own log is what counts
+
+    def motion(self, run_id: str) -> dict[str, Any]:
+        """A run's recorded 3D motion. Raises LookupError if there is none
+        (the stand-in arm, or a run from before the 3D view existed)."""
+        if not run_id or any(c in run_id for c in "/\\.") or len(run_id) > 80:
+            raise LookupError(f"no run '{run_id}'")
+        with self._motion_lock:
+            if self._motion_run == run_id and self._recording is not None:  # still going
+                from ..sim.view3d import FRAME_DT
+
+                return {"version": 1, "run_id": run_id, "simulated": True, "frame_dt": FRAME_DT, "partial": True,
+                        "frames": list(self._recording["frames"]), "wells": list(self._recording["wells"])}
+        found = sorted(self.runs_dir.rglob(f"{run_id}{MOTION_SUFFIX}")) if self.runs_dir.is_dir() else []
+        if not found:
+            raise LookupError(f"run {run_id} has no 3D recording (the stand-in arm, or a run from before the 3D view)")
+        with gzip.open(found[0], "rt", encoding="utf-8") as f:
+            return json.load(f)
 
     # --- live updates ------------------------------------------------------------------
 

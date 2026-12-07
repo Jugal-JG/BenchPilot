@@ -8,7 +8,10 @@
     GET  /api/runs                    run history, from the log files
     GET  /api/health                  mode (plain or ros), busy or not
     GET  /api/faults                  the faults that can be injected, and the failure categories
-    WS   /api/ws                      every change to the current run, pushed as it happens
+    GET  /api/sim/scene               the MuJoCo bench for the dashboard's 3D view (drawn parts, meshes)
+    GET  /api/runs/{run_id}/motion    a run's recorded 3D motion (MuJoCo arm runs), for replay
+    WS   /api/ws                      every change to the current run, pushed as it happens,
+                                      and the 3D view's frames ("bench", "bench_wells")
 
 One run at a time: a second start while a run is going gets 409 Conflict.
 It listens on 127.0.0.1 only (this computer). Every number is a simulation number.
@@ -84,6 +87,22 @@ def create_app(manager: RunManager, *, dashboard_dir: str | Path | None = None,
         except LookupError as exc:
             raise HTTPException(404, {"error": "no_run", "message": str(exc)}) from None
 
+    @app.get("/api/runs/{run_id}/motion")
+    def run_motion(run_id: str) -> dict[str, Any]:
+        try:
+            return manager.motion(run_id)
+        except LookupError as exc:
+            raise HTTPException(404, {"error": "no_motion", "message": str(exc)}) from None
+
+    @app.get("/api/sim/scene")
+    def sim_scene() -> dict[str, Any]:
+        try:
+            from ..sim.view3d import scene_for_browser
+
+            return scene_for_browser()
+        except Exception as exc:  # e.g. MuJoCo missing from this Python
+            raise HTTPException(503, {"error": "no_scene", "message": f"can't build the 3D bench: {exc}"}) from None
+
     @app.post("/api/runs/{run_id}/abort", status_code=202)
     def abort_run(run_id: str) -> dict[str, Any]:
         return _abort(run_id)
@@ -114,7 +133,7 @@ def create_app(manager: RunManager, *, dashboard_dir: str | Path | None = None,
         unsubscribe = manager.subscribe(push)
         try:
             await socket.send_json({"type": "hello", "mode": manager.mode, "busy": manager.busy,
-                                    "run": manager.current(), "simulated": True})
+                                    "run": manager.current(), "simulated": True, "bench": manager.bench_now()})
             while True:
                 getter = asyncio.ensure_future(queue.get())
                 receiver = asyncio.ensure_future(socket.receive_text())
