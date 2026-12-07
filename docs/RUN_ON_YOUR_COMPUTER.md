@@ -50,7 +50,10 @@ bash ros2/setup_venvs.sh
 # every new terminal
 source ros2/env.sh
 
-# build the ROS 2 packages again (the API launch file is new)
+# build the ROS 2 packages again (the API launch file is new). Coming from an older
+# build (milestone 7), clear the old one first, or its benchpilot_ros 0.7.0 shadows the
+# new 0.8.0 and the API tests fail with "API did not start":
+#     rm -rf ros2/build ros2/install ros2/log
 cd ros2 && python -m colcon build && cd .. && source ros2/env.sh
 ```
 
