@@ -26,6 +26,7 @@ is a numbered position on the OT-2's work surface.
   (plus a fix round: the jaws no longer sink into the plate and the arm no longer passes through the reader; see "Milestone 5 fixes")
 - [x] **Milestone 6**: run report: a batch of simulated runs with a chosen fault mix, and a report (success rate, failures by category, step times) with one chart
 - [x] **Milestone 7**: ROS 2 version (Lyrical, in WSL Ubuntu 26.04): steps as actions, the OT-2 zone lock as a C++ service, run states and faults as topics, one launch file. See [ros2/README.md](ros2/README.md)
+- [x] **Milestone 8**: REST API on this computer: list plans, start a run, watch it, abort it; one run at a time; plain Python or over ROS 2
 
 ## How to run it (Windows, Command Prompt)
 
@@ -96,6 +97,57 @@ ros2 launch benchpilot_ros workcell.launch.py plan:=$PWD/plans/water_run.yaml
 Opentrons' simulator (8.8.2) does not run on Python 3.14, which ROS 2 Lyrical uses,
 so over ROS it runs in its own Python 3.11 process (`BENCHPILOT_OT2_PYTHON`). On
 Windows nothing changes: all commands above in Command Prompt work as before.
+
+### The REST API (milestone 8)
+
+A small web service (FastAPI) on your own computer that starts, watches and aborts
+runs. It listens on `127.0.0.1` only, so nothing outside your computer can reach it.
+Nothing is hosted anywhere.
+
+| Route | What it does |
+|---|---|
+| `GET /api/plans` | the plans in `plans\` |
+| `POST /api/runs` | start a run: `{"plan": "water_run"}` plus optional `faults`, `arm` (`mujoco`/`fake`), `ot2` (`sim`/`fake`), `step_timeout_s`, `speed` |
+| `GET /api/runs/current` | the run that is going (or the last one): state, current step, each step, each machine, failure category |
+| `POST /api/runs/current/abort` | abort it: the same safe stop as a timeout, and the run ends `FAILED`, `OPERATOR_ABORT` |
+| `GET /api/runs`, `GET /api/runs/{run_id}` | run history from the log files, and any one run |
+
+**One run at a time**: a second start while a run is going gets `409 Conflict`. The
+machines' status comes from the run's own log lines, not from asking the machines
+(asking would use up an injected fault and change the run you are watching).
+
+Two ways to run it, with the same API and the same orchestrator underneath:
+
+- **Plain Python** (Windows Command Prompt, or Ubuntu): `python -m benchpilot serve`
+- **Over ROS 2** (Ubuntu): `ros2 launch benchpilot_ros api.launch.py` starts the zone lock,
+  the workcell and the API in one terminal; see [ros2/README.md](ros2/README.md).
+
+Either way, open http://localhost:8000/docs in your browser to try every route by
+clicking. From a second terminal (Command Prompt; Windows 10 and 11 have `curl`):
+
+```bat
+:: terminal 1: start the API (Ctrl+C stops it)
+python -m benchpilot serve
+
+:: terminal 2
+curl http://127.0.0.1:8000/api/plans
+curl -X POST http://127.0.0.1:8000/api/runs -H "Content-Type: application/json" -d "{\"plan\": \"water_run\"}"
+curl http://127.0.0.1:8000/api/runs/current
+curl -X POST http://127.0.0.1:8000/api/runs/current/abort
+curl http://127.0.0.1:8000/api/runs/current
+
+:: a run with a fault you choose: the arm drops the plate on its second move
+curl -X POST http://127.0.0.1:8000/api/runs -H "Content-Type: application/json" -d "{\"plan\": \"water_run\", \"faults\": [\"arm_ot2_to_reader:drop_plate\"]}"
+```
+
+(In Ubuntu's bash the JSON goes in single quotes: `-d '{"plan": "water_run"}'`.)
+
+The abort is the orchestrator's own: `Orchestrator.request_abort()` stops waiting for the
+machine at once (it does not wait for the step's timeout), tells every machine to abort,
+and logs `abort_requested` and `run_failed` with `OPERATOR_ABORT`. The water run takes
+about 6 s of computer time, so to watch an abort land mid-move, add the fault
+`arm_hotel_to_ot2:hang` with `"step_timeout_s": 60`: the arm freezes halfway, and the
+abort ends the run in about a second, with the arm still holding the plate (simulated).
 
 ### The run report (milestone 6)
 
@@ -601,6 +653,13 @@ benchpilot/
                              logs it couldn't use; draws the chart titled "simulated"
     runlog.py                writes the runs/<run_id>.jsonl file, and prints the one-line-per-event
                              console output you see while a run is going
+    api/                     milestone 8: the REST API
+      runner.py              RunManager: one run at a time in a background thread, abort, history;
+                             PlainBackend builds the machines in this process (the ROS backend is in ros2/)
+      live.py                RunView: the live picture of a run (state, steps, machines, failure
+                             category), built only from its log lines, so an old run's log rebuilds it
+      app.py                 the FastAPI routes and the WebSocket that pushes every change
+      serve.py               `python -m benchpilot serve`
     drivers/
       __init__.py            exports the driver classes. `make_drivers()` builds the machines for a
                              normal run (simulator-backed OT-2, MuJoCo arm, mock reader);
@@ -675,6 +734,10 @@ benchpilot/
     test_report.py           milestone 6: the report on hand-made logs with known answers: counts,
                              rate and interval, categories (including unknown ones), step medians and
                              spread, every kind of bad log, the chart's title; the batch's exact mix
+    test_api.py              milestone 8: the routes (start, 409 on a second start, status, abort,
+                             bad requests, history, a fault's category, the WebSocket), the
+                             orchestrator's abort (mid-step, in preflight, before start), and an
+                             abort while the MuJoCo arm is mid-swing
     test_mujoco_arm.py       milestone 5: the whole plan runs DONE on the MuJoCo arm with both sims
                              agreeing on the plate; each fault as physics; the zone lock (arm and
                              OT-2 can't both hold it, every move takes it, the monitor catches a

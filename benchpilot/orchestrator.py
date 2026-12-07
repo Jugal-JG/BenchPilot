@@ -10,6 +10,9 @@ Guarantees:
   * A run never hangs. Every call into a driver runs in a helper thread and
     the orchestrator waits a bounded time. If time runs out it stops
     waiting, tells every machine to abort, and fails the run.
+  * A run can be aborted from another thread (the REST API's abort route):
+    request_abort() makes the orchestrator stop waiting at once and go through
+    the same safe stop as a timeout, with the category OPERATOR_ABORT.
   * Only safe steps are retried: a "try again" failure is retried only if
     the action is retry-safe for that machine (e.g. a plate read), the step
     allows retries, and the machine is not holding a plate. Moves are never
@@ -33,7 +36,8 @@ from .runlog import RunLogger, new_run_id
 
 T = TypeVar("T")
 
-__all__ = ["Orchestrator", "RunState", "RunResult", "FailureCategory", "IllegalTransition", "call_with_timeout"]
+__all__ = ["Orchestrator", "RunState", "RunResult", "FailureCategory", "IllegalTransition", "OperatorAbort",
+           "call_with_timeout"]
 
 
 class RunState(str, Enum):
@@ -77,6 +81,13 @@ class CallTimeout(Exception):
     pass
 
 
+class OperatorAbort(BaseException):
+    """Raised inside a run when someone asked for an abort (request_abort()).
+
+    A BaseException, like KeyboardInterrupt, so the `except Exception` blocks
+    that turn a driver's crash into a failure category don't swallow it."""
+
+
 class RunResult(BaseModel):
     run_id: str
     plan_name: str
@@ -91,8 +102,11 @@ class RunResult(BaseModel):
     qc_passed: bool | None = None
 
 
-def call_with_timeout(fn: Callable[[], T], timeout_s: float) -> T:
+def call_with_timeout(fn: Callable[[], T], timeout_s: float, cancel: threading.Event | None = None) -> T:
     """Run fn() in a daemon thread; give up after timeout_s.
+
+    If `cancel` is given and gets set while we wait, stop waiting at once and
+    raise OperatorAbort (the caller then aborts the machine, as after a timeout).
 
     If fn() is stuck we cannot kill the thread, but because it is a daemon
     thread it will not keep the program alive, and we simply stop waiting.
@@ -110,6 +124,8 @@ def call_with_timeout(fn: Callable[[], T], timeout_s: float) -> T:
     worker.start()
     deadline = time.monotonic() + timeout_s
     while worker.is_alive():
+        if cancel is not None and cancel.is_set():
+            raise OperatorAbort()
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise CallTimeout(f"no answer after {timeout_s:g}s")
@@ -145,6 +161,10 @@ class Orchestrator:
         self.on_event = on_event
         self.state = RunState.IDLE
         self.log: RunLogger | None = None
+        self._abort = threading.Event()
+        self._abort_reason = ""
+        #: The step being checked or run right now (None before preflight and after the last step).
+        self.current_step: str | None = None
 
     def max_run_seconds(self) -> float:
         """An upper bound on how long run() can take, from the plan's own limits.
@@ -158,6 +178,20 @@ class Orchestrator:
 
     # --- public -----------------------------------------------------------
 
+    def request_abort(self, reason: str = "aborted by operator") -> bool:
+        """Ask a running run to stop, from any thread. Returns False if the run
+        already ended (nothing to abort). The run itself goes through the normal
+        safe stop (every machine is told to abort) and ends FAILED, OPERATOR_ABORT."""
+        if self.state in (RunState.DONE, RunState.FAILED, RunState.SAFE_STOP):
+            return False
+        self._abort_reason = reason
+        self._abort.set()
+        return True
+
+    @property
+    def abort_requested(self) -> bool:
+        return self._abort.is_set()
+
     def run(self) -> RunResult:
         if self.state != RunState.IDLE:
             raise IllegalTransition("an Orchestrator object can only run once; make a new one")
@@ -168,11 +202,17 @@ class Orchestrator:
         self._event("run_started", plan=self.plan.name, steps=len(self.plan.steps), **self.run_info)
         try:
             self._transition(RunState.PREFLIGHT)
+            self.current_step = self.plan.steps[0].id
+            self._check_abort()  # (after PREFLIGHT: IDLE may only go to PREFLIGHT)
             self._preflight(self.plan.steps[0])
 
+            self._check_abort()
             self._transition(RunState.RUNNING)
             for step in self.plan.steps[1:]:
+                self.current_step = step.id
+                self._check_abort()
                 step_results[step.id] = self._run_step(step)
+            self.current_step = None
 
             self._transition(RunState.DONE)
             total = time.monotonic() - started
@@ -183,6 +223,10 @@ class Orchestrator:
             return self._result(RunState.DONE, total, step_results)
 
         except StepFailure as failure:
+            return self._safe_stop(failure, started, step_results)
+        except OperatorAbort:
+            self._event("abort_requested", step_id=self.current_step, reason=self._abort_reason)
+            failure = StepFailure(FailureCategory.OPERATOR_ABORT, self.current_step, self._abort_reason)
             return self._safe_stop(failure, started, step_results)
         except KeyboardInterrupt:
             failure = StepFailure(FailureCategory.OPERATOR_ABORT, None, "interrupted by operator (Ctrl+C)")
@@ -232,7 +276,7 @@ class Orchestrator:
             driver = self.drivers[s.machine]
             cmd = Command(step_id=s.id, action=s.action, params=s.params)
             try:
-                check = call_with_timeout(lambda d=driver, c=cmd: d.validate(c), s.timeout_s)
+                check = call_with_timeout(lambda d=driver, c=cmd: d.validate(c), s.timeout_s, self._abort)
             except CallTimeout:
                 self._preflight_fail(step, t0, f"step '{s.id}': {s.machine} did not finish checking "
                                                f"it within {s.timeout_s:g}s")
@@ -248,7 +292,7 @@ class Orchestrator:
     def _connect_and_check(self, step: Step, t0: float, name: str) -> DriverStatus:
         driver = self.drivers[name]
         try:
-            call_with_timeout(driver.connect, step.timeout_s)
+            call_with_timeout(driver.connect, step.timeout_s, self._abort)
         except CallTimeout:
             self._preflight_fail(step, t0, f"{name}: no answer to connect() within {step.timeout_s:g}s")
         except Exception as exc:
@@ -257,7 +301,7 @@ class Orchestrator:
         # status() is always safe to ask again: poll up to 1 + retries times.
         for poll in range(1, step.retries + 2):
             try:
-                status = call_with_timeout(driver.status, step.timeout_s)
+                status = call_with_timeout(driver.status, step.timeout_s, self._abort)
             except CallTimeout:
                 self._preflight_fail(step, t0, f"{name}: no answer to status() within {step.timeout_s:g}s")
             except Exception as exc:
@@ -267,7 +311,7 @@ class Orchestrator:
             if poll <= step.retries:
                 self._event("status_retry", step_id=step.id, machine=name, attempt=poll,
                             seen=status.state.value, detail=status.detail)
-                time.sleep(step.retry_delay_s)
+                self._sleep(step.retry_delay_s)
         if not status.ready:
             self._preflight_fail(step, t0, f"{name} not ready after {step.retries + 1} checks: "
                                            f"{status.state.value} {status.detail}")
@@ -290,7 +334,7 @@ class Orchestrator:
         while True:
             t0 = time.monotonic()
             try:
-                result = call_with_timeout(lambda: driver.execute(cmd, step.timeout_s), step.timeout_s)
+                result = call_with_timeout(lambda: driver.execute(cmd, step.timeout_s), step.timeout_s, self._abort)
             except CallTimeout:
                 self._event("step_timeout", step_id=step.id, duration_s=time.monotonic() - t0,
                             attempt=attempt, timeout_s=step.timeout_s)
@@ -316,7 +360,7 @@ class Orchestrator:
                 if refusal is None:
                     self._event("step_retry", step_id=step.id, duration_s=time.monotonic() - t0, attempt=attempt,
                                 error=result.message, next_try_in_s=step.retry_delay_s)
-                    time.sleep(step.retry_delay_s)
+                    self._sleep(step.retry_delay_s)
                     attempt += 1
                     continue
                 self._event("retry_refused", step_id=step.id, attempt=attempt, reason=refusal)
@@ -333,7 +377,7 @@ class Orchestrator:
         if attempt > step.retries:
             return f"retry limit reached ({step.retries})"
         try:
-            status = call_with_timeout(driver.status, step.timeout_s)
+            status = call_with_timeout(driver.status, step.timeout_s, self._abort)
         except Exception:
             return "could not confirm machine status"
         if status.holding_plate:
@@ -370,6 +414,15 @@ class Orchestrator:
         return self._result(RunState.FAILED, total, step_results, failure)
 
     # --- helpers ----------------------------------------------------------
+
+    def _check_abort(self) -> None:
+        if self._abort.is_set():
+            raise OperatorAbort()
+
+    def _sleep(self, seconds: float) -> None:
+        """time.sleep that an abort request cuts short."""
+        if self._abort.wait(seconds):
+            raise OperatorAbort()
 
     @staticmethod
     def _qc_verdict(step_results: dict[str, Result]) -> dict[str, Any] | None:

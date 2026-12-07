@@ -9,3 +9,7 @@ pyyaml>=6
 # matplotlib draws the run report's chart (milestone 6); 3.10.8 supports Python 3.10 and 3.11
 matplotlib==3.10.8
 pytest>=8
+# the REST API and dashboard server (milestones 8 and 9); httpx2 is for the API tests
+fastapi==0.165.2
+uvicorn[standard]==0.55.0
+httpx2==2.18.0

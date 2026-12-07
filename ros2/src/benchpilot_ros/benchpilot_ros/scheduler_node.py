@@ -47,8 +47,8 @@ FAULT_EVENTS = {"step_failed", "step_timeout", "step_retry", "retry_refused", "p
 
 
 class SchedulerNode(Node):
-    def __init__(self) -> None:
-        super().__init__("benchpilot_scheduler")
+    def __init__(self, name: str = "benchpilot_scheduler") -> None:
+        super().__init__(name)
         self.events_pub = self.create_publisher(RunEvent, "/benchpilot/run_events", 100)
         self.faults_pub = self.create_publisher(RunEvent, "/benchpilot/faults", LATCHED)
         self.state_pub = self.create_publisher(String, "/benchpilot/run_state", LATCHED)

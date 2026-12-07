@@ -29,7 +29,7 @@ class FailureCategory(str, Enum):
     DISCONNECTED = "DISCONNECTED"  # lost contact with a machine mid-run
     DRIVER_ERROR = "DRIVER_ERROR"  # a machine reported ok=False (and it was not safe or not possible to retry)
     DRIVER_EXCEPTION = "DRIVER_EXCEPTION"  # driver code crashed (a bug)
-    OPERATOR_ABORT = "OPERATOR_ABORT"  # a person pressed Ctrl+C
+    OPERATOR_ABORT = "OPERATOR_ABORT"  # a person stopped the run (Ctrl+C, or the API's abort)
 
 
 class FaultKind(str, Enum):
@@ -84,6 +84,16 @@ def validate_faults(plan: Plan, faults: Iterable[Fault]) -> None:
                 raise ValueError(f"fault {f}: drop_plate only applies to move_plate steps")
         elif f.target not in plan.machines:
             raise ValueError(f"fault {f}: '{f.target}' is not a machine in this plan")
+
+
+def check_faults_for_run(plan: Plan, faults: Iterable[Fault], *, ot2: str) -> None:
+    """validate_faults, plus: Opentrons' real simulator can't take injected faults."""
+    faults = list(faults)
+    validate_faults(plan, faults)
+    ot2_targets = {"ot2"} | {s.id for s in plan.steps if s.machine == "ot2"}
+    if ot2 == "sim" and any(f.target in ot2_targets for f in faults):
+        raise ValueError("faults can't be injected into Opentrons' real simulator; "
+                         "use the stand-in OT-2 (ot2: fake) for this fault")
 
 
 class FaultInjector:

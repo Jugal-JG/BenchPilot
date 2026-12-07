@@ -5,6 +5,7 @@
     python -m benchpilot chaos plans/water_run.yaml [--runs 300 --seed 0] [--arm fake|mujoco]
     python -m benchpilot batch plans/water_run.yaml [--runs 45 --seed 0] [--arm mujoco|fake]
     python -m benchpilot report [FOLDER] [--chart FILE.png]   (same as python -m benchpilot.report)
+    python -m benchpilot serve [--port 8000]                  REST API + dashboard on http://127.0.0.1:8000
 
 Every number printed is a simulation number.
 
@@ -23,7 +24,7 @@ from pathlib import Path
 from .batch import cmd_batch
 from .chaos import run_chaos
 from .drivers import make_drivers
-from .faults import FaultKind, parse_fault, validate_faults
+from .faults import FaultKind, check_faults_for_run, parse_fault
 from .orchestrator import Orchestrator, RunState
 from .plan import load_plan
 from .report import add_arguments as add_report_arguments
@@ -46,11 +47,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             for s in plan.steps
         ]})
     faults = [parse_fault(f) for f in args.fault]
-    validate_faults(plan, faults)
-    ot2_targets = {"ot2"} | {s.id for s in plan.steps if s.machine == "ot2"}
-    if args.ot2 == "sim" and any(f.target in ot2_targets for f in faults):
-        raise ValueError("faults can't be injected into Opentrons' real simulator; "
-                         "add --ot2 fake to use the stand-in OT-2 for this fault")
+    check_faults_for_run(plan, faults, ot2=args.ot2)  # (use --ot2 fake to inject an OT-2 fault)
     # Paths inside a plan (like the protocol file) are relative to the project folder,
     # i.e. the folder that holds plans/. A --protocol path is relative to where you are.
     base_dir = Path.cwd() if args.protocol else plan_path.parent.parent
@@ -200,6 +197,13 @@ def main(argv: list[str] | None = None) -> int:
     report = sub.add_parser("report", help="summarise run logs: success rate, failures, step durations, chart")
     add_report_arguments(report)
     report.set_defaults(func=run_report)
+
+    serve = sub.add_parser("serve", help="the REST API and dashboard on this computer (http://127.0.0.1:8000)")
+    from .api.serve import add_arguments as add_serve_arguments
+    from .api.serve import cmd_serve
+
+    add_serve_arguments(serve)
+    serve.set_defaults(func=cmd_serve)
 
     args = parser.parse_args(argv)
     try:

@@ -12,6 +12,9 @@ gives each machine standard ROS 2 interfaces instead of Python calls:
   /benchpilot/<machine>/info       service  benchpilot_interfaces/srv/Trigger   (actions it knows)
   /benchpilot/<machine>/validate   service  benchpilot_interfaces/srv/Validate  (preflight dry run)
   /benchpilot/workcell/summary     service  benchpilot_interfaces/srv/Trigger   (what the physics saw)
+  /benchpilot/workcell/info        service  benchpilot_interfaces/srv/Trigger   (machines, arm/ot2 kind, faults)
+  /benchpilot/workcell/configure   service  benchpilot_interfaces/srv/Configure (fresh bench for the next run;
+                                            the REST API calls it before every run it starts)
 
 <machine> is arm, ot2 or reader. The OT-2 zone lock is not kept here: the arm
 and the OT-2 take and give back the zone through the C++ zone_lock_server
@@ -33,17 +36,19 @@ from __future__ import annotations
 
 import threading
 import time
+from pathlib import Path
 import traceback
 from typing import Any, Callable
 
 import rclpy
 from benchpilot_interfaces.action import MachineCommand
-from benchpilot_interfaces.srv import Trigger, Validate
+from benchpilot_interfaces.srv import Configure, Trigger, Validate
 from rclpy.action import ActionServer, CancelResponse, GoalResponse
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import ExternalShutdownException, MultiThreadedExecutor
 from rclpy.node import Node
 
+import benchpilot
 from benchpilot.drivers import Command, Driver, make_drivers
 from benchpilot.faults import parse_fault
 
@@ -71,56 +76,117 @@ class WorkcellNode(Node):
         self.arm_kind = self.declare_parameter("arm", "mujoco").value
         self.ot2_kind = self.declare_parameter("ot2", "sim").value
         faults_text = self.declare_parameter("faults", "").value
-        base_dir = self.declare_parameter("base_dir", ".").value
-        ot2_python = self.declare_parameter("ot2_python", "").value or None
-        speed = float(self.declare_parameter("speed", 1.0).value)
+        # "" = the BenchPilot folder (where .venv-ros finds the benchpilot package)
+        self.base_dir = self.declare_parameter("base_dir", "").value or str(Path(benchpilot.__file__).resolve().parents[1])
+        self.ot2_python = self.declare_parameter("ot2_python", "").value or None
+        self.speed = float(self.declare_parameter("speed", 1.0).value)
 
         self.faults = [parse_fault(f.strip()) for f in faults_text.split(",") if f.strip()]
-        self.drivers = make_drivers(ot2=self.ot2_kind, arm=self.arm_kind, base_dir=base_dir,
-                                    time_scale=1.0 / speed, faults=self.faults, ot2_python=ot2_python)
-        self.world = self.drivers["arm"].world
-        # The one change to the simulated bench: the zone lock lives in the C++ node now.
-        self.zone = RosZoneLock(self, name=self.world.zone.name)
-        self.world.zone = self.zone
+        self.zone: RosZoneLock | None = None
+        self._config_lock = threading.Lock()
+        self._busy = 0  # action goals executing right now (configure is refused while > 0)
+        self._build()
         # Set by the abort service; tells a cancel that arrives right after it that
         # the machine is already stopped (so it isn't aborted twice).
         self._aborted = {name: threading.Event() for name in self.drivers}
 
+        # Every call looks the driver up by name when it runs (not when the service was made),
+        # so configure can swap in fresh machines between runs.
         group = ReentrantCallbackGroup()
         self._servers = []
-        for name, driver in self.drivers.items():
+        for name in self.drivers:
             ns = f"/benchpilot/{name}"
             self._servers.append(ActionServer(
                 self, MachineCommand, f"{ns}/execute",
-                execute_callback=self._executor_for(name, driver),
+                execute_callback=self._executor_for(name),
                 goal_callback=lambda _goal: GoalResponse.ACCEPT,
-                cancel_callback=self._canceller_for(name, driver),
+                cancel_callback=self._canceller_for(name),
                 callback_group=group))
-            self.create_service(Trigger, f"{ns}/connect", self._trigger(name, driver.connect), callback_group=group)
-            self.create_service(Trigger, f"{ns}/abort", self._abort_service(name, driver), callback_group=group)
-            self.create_service(Trigger, f"{ns}/status",
-                                self._trigger(name, lambda d=driver: d.status().model_dump(mode="json")),
+            self.create_service(Trigger, f"{ns}/connect", self._trigger(name, lambda n=name: self.drivers[n].connect()),
                                 callback_group=group)
-            self.create_service(Trigger, f"{ns}/info", self._trigger(name, lambda d=driver: {
-                "supported_actions": sorted(d.supported_actions),
-                "retry_safe_actions": sorted(d.retry_safe_actions),
-                "driver": type(d).__name__,
+            self.create_service(Trigger, f"{ns}/abort", self._abort_service(name), callback_group=group)
+            self.create_service(Trigger, f"{ns}/status",
+                                self._trigger(name, lambda n=name: self.drivers[n].status().model_dump(mode="json")),
+                                callback_group=group)
+            self.create_service(Trigger, f"{ns}/info", self._trigger(name, lambda n=name: {
+                "supported_actions": sorted(self.drivers[n].supported_actions),
+                "retry_safe_actions": sorted(self.drivers[n].retry_safe_actions),
+                "driver": type(self.drivers[n]).__name__,
             }), callback_group=group)
-            self.create_service(Validate, f"{ns}/validate", self._validator_for(driver), callback_group=group)
+            self.create_service(Validate, f"{ns}/validate", self._validator_for(name), callback_group=group)
         self.create_service(Trigger, "/benchpilot/workcell/summary", self._trigger("workcell", self.summary),
                             callback_group=group)
-        self.create_service(Trigger, "/benchpilot/workcell/info", self._trigger("workcell", lambda: {
-            "machines": sorted(self.drivers), "arm": self.arm_kind, "ot2": self.ot2_kind,
-            "faults": [str(f) for f in self.faults], "simulated": True,
-        }), callback_group=group)
+        self.create_service(Trigger, "/benchpilot/workcell/info", self._trigger("workcell", self.info),
+                            callback_group=group)
+        self.create_service(Configure, "/benchpilot/workcell/configure", self._configure, callback_group=group)
         faults_note = ", ".join(map(str, self.faults)) or "none"
         self.get_logger().info(f"workcell ready: arm={self.arm_kind} ot2={self.ot2_kind} injected faults: {faults_note}"
                                " (every number is a simulation number)")
 
+    def _build(self) -> None:
+        """Fresh machines on a fresh simulated bench, with the current arm/ot2/faults."""
+        self.drivers = make_drivers(ot2=self.ot2_kind, arm=self.arm_kind, base_dir=self.base_dir,
+                                    time_scale=1.0 / self.speed, faults=self.faults, ot2_python=self.ot2_python)
+        self.world = self.drivers["arm"].world
+        # The one change to the simulated bench: the zone lock lives in the C++ node now.
+        if self.zone is None:
+            self.zone = RosZoneLock(self, name=self.world.zone.name)
+        self.world.zone = self.zone
+
+    def info(self) -> dict[str, Any]:
+        return {"machines": sorted(self.drivers), "arm": self.arm_kind, "ot2": self.ot2_kind,
+                "faults": [str(f) for f in self.faults], "speed": self.speed, "simulated": True}
+
+    def _configure(self, req, res):
+        """New machines for the next run (the REST API calls this before each run)."""
+        import json
+
+        try:
+            cfg = json.loads(req.json) if req.json else {}
+            arm, ot2 = cfg.get("arm", self.arm_kind), cfg.get("ot2", self.ot2_kind)
+            if arm not in ("mujoco", "fake") or ot2 not in ("sim", "fake"):
+                raise ValueError(f"arm must be mujoco or fake and ot2 sim or fake (got {arm}, {ot2})")
+            faults = [parse_fault(str(f)) for f in cfg.get("faults", [])]
+            speed = float(cfg.get("speed", self.speed))
+            if not speed > 0:
+                raise ValueError("speed must be more than 0")
+            with self._config_lock:
+                if self._busy:
+                    raise RuntimeError("a step is still running on the workcell; abort the run first")
+                old = getattr(self, "drivers", {})
+                for d in old.values():  # stop anything left over (e.g. an aborted run's OT-2 process)
+                    try:
+                        d.abort()
+                    except Exception:
+                        pass
+                self.arm_kind, self.ot2_kind, self.faults, self.speed = arm, ot2, faults, speed
+                self._build()
+                # A run that was aborted may have left the zone taken; nobody is on the new bench.
+                for owner in ("arm", "ot2"):
+                    self.zone.release(owner)
+                for ev in self._aborted.values():
+                    ev.clear()
+            self.get_logger().info(f"workcell configured for a new run: arm={arm} ot2={ot2} "
+                                   f"faults: {', '.join(map(str, faults)) or 'none'}")
+            res.ok, res.json = True, to_json(self.info())
+        except Exception as exc:
+            res.ok, res.error_type, res.message = False, type(exc).__name__, str(exc)
+        return res
+
     # --- action: execute one step ------------------------------------------------------
 
-    def _executor_for(self, name: str, driver: Driver) -> Callable:
+    def _executor_for(self, name: str) -> Callable:
         def execute(goal_handle) -> MachineCommand.Result:
+            with self._config_lock:
+                self._busy += 1
+                driver = self.drivers[name]
+            try:
+                return run(goal_handle, driver)
+            finally:
+                with self._config_lock:
+                    self._busy -= 1
+
+        def run(goal_handle, driver: Driver) -> MachineCommand.Result:
             g = goal_handle.request
             self._aborted[name].clear()
             cmd = Command(step_id=g.step_id, action=g.action, params=_loads(g.params_json))
@@ -162,8 +228,9 @@ class WorkcellNode(Node):
 
         return execute
 
-    def _canceller_for(self, name: str, driver: Driver) -> Callable:
+    def _canceller_for(self, name: str) -> Callable:
         def cancel(_goal_handle) -> CancelResponse:
+            driver = self.drivers[name]
             # Cancelling a goal stops the machine. If the scheduler already sent abort
             # (it does that first, so a hung abort is caught by its time limit), don't repeat it.
             if self._aborted[name].is_set():
@@ -179,10 +246,10 @@ class WorkcellNode(Node):
 
     # --- services ------------------------------------------------------------------------
 
-    def _abort_service(self, name: str, driver: Driver) -> Callable:
+    def _abort_service(self, name: str) -> Callable:
         def call() -> dict:
             self._aborted[name].set()
-            driver.abort()  # may raise (machine disconnected) or never return (abort_hang fault)
+            self.drivers[name].abort()  # may raise (machine disconnected) or never return (abort_hang fault)
             return {}
 
         return self._trigger(name, call)
@@ -200,10 +267,10 @@ class WorkcellNode(Node):
 
         return handle
 
-    def _validator_for(self, driver: Driver) -> Callable:
+    def _validator_for(self, name: str) -> Callable:
         def handle(req, res):
             try:
-                r = driver.validate(Command(step_id=req.step_id, action=req.action, params=_loads(req.params_json)))
+                r = self.drivers[name].validate(Command(step_id=req.step_id, action=req.action, params=_loads(req.params_json)))
                 res.ok, res.result_json = True, r.model_dump_json()
             except Exception as exc:
                 res.ok, res.error_type, res.message = False, type(exc).__name__, str(exc)

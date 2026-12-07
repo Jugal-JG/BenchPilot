@@ -10,6 +10,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "srv/Trigger.srv"
   "srv/Validate.srv"
   "srv/ZoneLock.srv"
+  "srv/Configure.srv"
   "msg/ZoneState.msg"
   "msg/RunEvent.msg"
   DEPENDENCIES builtin_interfaces

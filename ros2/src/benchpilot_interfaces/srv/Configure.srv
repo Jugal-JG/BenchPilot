@@ -1,0 +1,10 @@
+# Set up the workcell for a new run (used by the REST API in ROS mode):
+# json = {"arm": "mujoco"|"fake", "ot2": "sim"|"fake", "faults": ["STEP:KIND", ...], "speed": 1.0}
+# The workcell builds fresh machines on a fresh simulated bench (plate back in the
+# hotel, wells empty) and gives back the OT-2 zone if an aborted run left it taken.
+string json
+---
+bool ok
+string error_type
+string message
+string json          # the workcell's info after the change

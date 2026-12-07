@@ -2,7 +2,7 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypelocation="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>benchpilot_ros</name>
-  <version>0.7.0</version>
+  <version>0.8.0</version>
   <description>BenchPilot's simulated workcell (arm, OT-2, reader) and plan scheduler as ROS 2 nodes (Python).</description>
   <maintainer email="todo@todo.todo">BenchPilot</maintainer>
   <license>TODO: License declaration</license>

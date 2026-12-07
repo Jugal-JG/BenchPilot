@@ -10,5 +10,9 @@ matplotlib==3.10.8
 # The MuJoCo bench takes slot 1's position from them.
 opentrons-shared-data==8.8.2
 pytest>=8
+# the REST API and dashboard (milestones 8 and 9); httpx2 is for the API tests
+fastapi==0.165.2
+uvicorn[standard]==0.55.0
+httpx2==2.18.0
 # uv fetches the Python 3.11 that runs Opentrons' simulator
 uv

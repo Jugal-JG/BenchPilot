@@ -186,6 +186,33 @@ ros2 topic echo /benchpilot/run_state
 (Run the `send_goal` line only after `connect`: `ros2 service call /benchpilot/arm/connect benchpilot_interfaces/srv/Trigger`.
 Give the zone back before the scheduler runs: the same `ZoneLock` call with `op: 2`.)
 
+## The REST API over ROS 2 (milestone 8)
+
+One command starts the C++ zone lock, the workcell node and the API node:
+
+```bash
+ros2 launch benchpilot_ros api.launch.py          # Ctrl+C stops all three
+```
+
+Then open http://localhost:8000/docs in a browser (on Windows too: WSL2 passes
+`localhost` through). The routes, one run at a time, and the curl examples are the
+same as `python -m benchpilot serve`; see the main README's "The REST API (milestone 8)".
+`curl http://127.0.0.1:8000/api/health` answers `"mode": "ros"` here.
+
+Each run is a run of the orchestrator inside the API node, with RosDrivers for the
+machines, exactly like the scheduler. Before each run the API asks the workcell for a
+fresh bench with the run's options (service `/benchpilot/workcell/configure`: arm, OT-2,
+faults), so faults are picked per run in the request, not in the launch command. Every
+log line also goes out on `/benchpilot/run_events`, `/benchpilot/run_state` and
+`/benchpilot/faults`, as with the scheduler.
+
+Launch arguments: `port` (8000), `host` (`127.0.0.1`; use `0.0.0.0` only if your browser on
+Windows can't reach `localhost`), `runs_dir`, `ot2_python`.
+
+If a machine was told to freeze even on abort (the `abort_hang` fault), the workcell
+can still be busy with it afterwards, and the next start says the workcell refused the
+new run. Stop the launch with Ctrl+C and start it again.
+
 ## Tests
 
 ```bash
@@ -205,6 +232,10 @@ which has mujoco and pydantic. What `colcon test` runs:
   Opentrons' simulator through the bridge; `drop_plate` ends PLATE_DROPPED; every fault
   scenario of the run report's batch menu ends the way `predict_outcome` (the safety rules)
   says; a listener on `/benchpilot/run_events` receives every log line, in order.
+- `test_api_ros.py` (milestone 8): starts `api.launch.py` and talks to it over HTTP, as curl
+  would: the plans are listed; a `drop_plate` fault ends PLATE_DROPPED; a hang is aborted
+  in seconds (not after its 60 s timeout), a second start meanwhile gets 409, and the next
+  run reaches DONE on a fresh bench; the water run reaches DONE with Opentrons' simulator.
 
 Without ROS (Windows), these files are skipped and `python -m pytest` runs the core tests only.
 
@@ -222,6 +253,7 @@ ros2/
       srv/Trigger.srv                connect / status / abort / info / summary
       srv/Validate.srv               preflight dry run of one step
       srv/ZoneLock.srv               QUERY / ACQUIRE / RELEASE a zone
+      srv/Configure.srv              a fresh bench with new options (the API, milestone 8)
       msg/ZoneState.msg              who holds the zone (latched topic)
       msg/RunEvent.msg               one run-log line
     benchpilot_zone_lock/         C++ (rclcpp)
@@ -233,7 +265,9 @@ ros2/
       benchpilot_ros/ros_zone.py        the zone lock client the drivers use (fail-safe)
       benchpilot_ros/ros_driver.py      a Driver whose machine is over ROS 2
       benchpilot_ros/scheduler_node.py  the orchestrator over ROS 2, publishes the topics
+      benchpilot_ros/api_node.py        the REST API (milestone 8) with the machines over ROS 2
       benchpilot_ros/_spin.py           small helpers (background spinning, latched QoS)
       launch/workcell.launch.py         starts all three nodes
+      launch/api.launch.py              zone lock + workcell + the REST API
       test/                             the launch tests above
 ```
