@@ -134,7 +134,9 @@ def test_run_events_and_state_are_published(tmp_path):
     spinner = Spinner(node)
     try:
         time.sleep(1.0)
-        out, records = launch(tmp_path, "arm:=fake", "ot2:=fake", "speed:=20")
+        # wait_listeners: run_events isn't latched, so the run must not start before this
+        # listener is discovered (on a slow CI runner the short fake run was over first)
+        out, records = launch(tmp_path, "arm:=fake", "ot2:=fake", "speed:=20", "wait_listeners:=1")
         time.sleep(1.0)
     finally:
         spinner.shutdown()

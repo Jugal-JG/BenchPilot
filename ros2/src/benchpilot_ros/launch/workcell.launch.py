@@ -11,7 +11,8 @@ Three nodes:
 Arguments: plan (required), arm (mujoco|fake), ot2 (sim|fake), faults ("STEP:KIND[,...]"),
 runs_dir (default: runs, relative to where you start it), ot2_python (default: $BENCHPILOT_OT2_PYTHON),
 speed (fake machines only), step_timeout / abort_timeout (seconds; short ones make fault tests quick),
-quiet, run_scheduler (false = start only the workcell and the zone lock).
+quiet, run_scheduler (false = start only the workcell and the zone lock),
+wait_listeners (wait for that many /benchpilot/run_events listeners before the run starts).
 """
 
 import os
@@ -46,6 +47,8 @@ def _nodes(context):
             args += ["--step-timeout", get("step_timeout")]
         if get("abort_timeout"):
             args += ["--abort-timeout", get("abort_timeout")]
+        if get("wait_listeners") not in ("", "0"):
+            args += ["--wait-listeners", get("wait_listeners")]
         scheduler = Node(package="benchpilot_ros", executable="scheduler", name="benchpilot_scheduler",
                          output="screen", arguments=args, emulate_tty=True)
         actions += [scheduler, RegisterEventHandler(OnProcessExit(
@@ -68,5 +71,7 @@ def generate_launch_description():
                               description="replace every step's timeout, seconds (e.g. 3 for fault tests)"),
         DeclareLaunchArgument("abort_timeout", default_value="", description="seconds (default 5)"),
         DeclareLaunchArgument("run_scheduler", default_value="true"),
+        DeclareLaunchArgument("wait_listeners", default_value="0",
+                              description="wait for this many /benchpilot/run_events listeners before starting"),
         OpaqueFunction(function=_nodes),
     ])

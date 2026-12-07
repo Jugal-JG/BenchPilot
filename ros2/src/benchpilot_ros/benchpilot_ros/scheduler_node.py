@@ -54,6 +54,26 @@ class SchedulerNode(Node):
         self.state_pub = self.create_publisher(String, "/benchpilot/run_state", LATCHED)
         self.events_published = 0
 
+    def wait_for_listeners(self, count: int, timeout_s: float) -> bool:
+        """Wait until `count` subscribers on /benchpilot/run_events have been discovered.
+        run_events is not latched, so a listener that is found only after the run has started
+        misses the first lines (a short fake run can be over before discovery finishes)."""
+        deadline = time.monotonic() + timeout_s
+        while self.events_pub.get_subscription_count() < count:
+            if time.monotonic() > deadline:
+                return False
+            time.sleep(0.05)
+        return True
+
+    def flush(self, timeout_s: float = 5.0) -> bool:
+        """Wait until every listener has acknowledged every run event (RELIABLE QoS)."""
+        from rclpy.duration import Duration
+
+        ok = True
+        for pub in (self.events_pub, self.faults_pub, self.state_pub):
+            ok = pub.wait_for_all_acked(Duration(seconds=timeout_s)) and ok
+        return ok
+
     def publish_record(self, record: dict[str, Any]) -> None:
         msg = RunEvent()
         msg.stamp = self.get_clock().now().to_msg()
@@ -130,6 +150,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--runs-dir", default="runs", help="where to write the .jsonl log (default: runs)")
     parser.add_argument("--wait-s", type=float, default=60.0, help="how long to wait for the workcell node")
     parser.add_argument("--quiet", action="store_true", help="only print the final result")
+    parser.add_argument("--wait-listeners", type=int, default=0,
+                        help="before starting, wait (up to --wait-s) until this many listeners on "
+                             "/benchpilot/run_events are found, so they get every line (default 0: don't wait)")
     parser.add_argument("--step-timeout", type=float, default=None,
                         help="replace every step's timeout (seconds), like `batch` does, e.g. 3 so a hang "
                              "fault takes seconds; retry delays become 0. Default: the plan's own timeouts")
@@ -173,6 +196,9 @@ def main(argv: list[str] | None = None) -> int:
         if faults:
             print("Injected faults: " + ", ".join(map(str, faults)))
         print(flush=True)
+        if args.wait_listeners and not node.wait_for_listeners(args.wait_listeners, args.wait_s):
+            print(f"warning: fewer than {args.wait_listeners} run_events listeners found after {args.wait_s:g} s; "
+                  "starting anyway", file=sys.stderr, flush=True)
         result = orch.run()
         try:
             summary = _trigger_json(drivers["arm"], "/benchpilot/workcell/summary")
@@ -183,7 +209,8 @@ def main(argv: list[str] | None = None) -> int:
         cancels = sum(d.cancels_sent for d in drivers.values())
         print(f"ROS 2:  {goals} action goals sent, {cancels} cancelled, {node.events_published} run events published")
         sys.stdout.flush()
-        time.sleep(0.5)  # let the last messages go out before the node closes
+        node.flush()  # every listener has every run event before the node closes
+        time.sleep(0.5)
         return code
     finally:
         spinner.shutdown()

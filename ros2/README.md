@@ -155,7 +155,11 @@ ros2 launch benchpilot_ros workcell.launch.py plan:=$PWD/plans/water_run.yaml ot
 Launch arguments: `plan` (full path, required), `arm` (`mujoco`|`fake`), `ot2` (`sim`|`fake`),
 `faults` (`STEP:KIND[,...]`, the same as `--fault`), `runs_dir`, `ot2_python`, `speed`
 (fake machines only), `quiet`, `step_timeout` (seconds, replaces every step's timeout),
-`abort_timeout`, `run_scheduler` (`false` starts only the zone lock and the workcell).
+`abort_timeout`, `run_scheduler` (`false` starts only the zone lock and the workcell),
+`wait_listeners` (default 0: the run waits until that many listeners on
+`/benchpilot/run_events` are found, so they get every line; the topic is not latched, so a
+listener found only after the run started misses its first lines). At the end the scheduler
+waits until every listener has acknowledged every event before it closes.
 
 The end of a run looks like the non-ROS run, plus one line about ROS 2:
 

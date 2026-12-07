@@ -61,7 +61,7 @@ python -m benchpilot run plans\water_run.yaml --view
 :: the old 1-second fake arm instead of the physics
 python -m benchpilot run plans\water_run.yaml --arm fake
 
-:: run the tests (about 1 minute; add  -m "not sim"  to skip the Opentrons-simulator tests)
+:: run the tests (about 2 minutes; add  -m "not sim"  to skip the Opentrons-simulator tests)
 python -m pytest -v
 
 :: Milestone 4: the MuJoCo bench on its own, without the orchestrator
@@ -493,9 +493,9 @@ the code had caught them. All numbers here are simulation numbers.
   jaw 0.4 mm from the plate's side, so it doesn't scrape it on the way down.
   The plate and the jaws use stiffer contacts, so a full squeeze sinks in less
   than 1 mm instead of about 1.5 mm.
-- **Weld carry stays.** Once the jaws touch and the grasp check passes, the
-  plate is still locked to the gripper for the carry, as before. Holding a
-  plate by friction alone is still not simulated.
+- **Weld carry stays** (until milestone 12, which replaced it with a friction
+  grip). Once the jaws touch and the grasp check passes, the plate is still
+  locked to the gripper for the carry, as before.
 - **The reader is a solid, hollow box** (base, roof, two sides and a back) with
   an open slot at the front for the tray. Every part of it collides. It moved
   6 cm further from the arm (front face from y = -0.26 m to -0.32 m), so its
