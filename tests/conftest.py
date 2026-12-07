@@ -1,4 +1,5 @@
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -25,3 +26,14 @@ def read_log(path):
 
 def events(path, name):
     return [r for r in read_log(path) if r["event"] == name]
+
+
+def need_ot2_sim():
+    """Skip unless the Python that runs Opentrons' simulator has opentrons. That Python is
+    $BENCHPILOT_OT2_PYTHON (in Ubuntu with ROS 2: .venv-ot2, set by ros2/env.sh) or this one,
+    so these tests also run from .venv-ros, which has no opentrons of its own."""
+    from benchpilot.drivers.ot2_sim import ot2_python
+
+    py = ot2_python()
+    if subprocess.run([py, "-I", "-c", "import opentrons"], capture_output=True).returncode != 0:
+        pytest.skip(f"Opentrons' simulator is not available in {py} (set BENCHPILOT_OT2_PYTHON)")

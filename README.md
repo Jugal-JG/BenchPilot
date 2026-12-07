@@ -100,7 +100,7 @@ exact install steps, is in [ros2/README.md](ros2/README.md). In short, inside Ub
 
 ```bash
 bash ros2/setup_venvs.sh && source ros2/env.sh
-cd ros2 && colcon build && cd .. && source ros2/env.sh
+cd ros2 && python -m colcon build && cd .. && source ros2/env.sh
 ros2 launch benchpilot_ros workcell.launch.py plan:=$PWD/plans/water_run.yaml
 ```
 

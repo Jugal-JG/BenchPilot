@@ -22,7 +22,7 @@ from benchpilot.faults import Fault, FaultInjector, FaultKind, FailureCategory
 from benchpilot.orchestrator import Orchestrator, RunState
 from benchpilot.plan import load_plan
 
-from conftest import events
+from conftest import events, need_ot2_sim
 
 ROOT = Path(__file__).resolve().parents[1]
 SPIN_PLAN = ROOT / "plans" / "water_spin_run.yaml"
@@ -187,7 +187,7 @@ def test_mujoco_arm_refuses_the_spin_plan_in_preflight(spin_plan, tmp_path):
 
 @pytest.mark.sim
 def test_spin_plan_done_with_opentrons_simulator(spin_plan, tmp_path):
-    pytest.importorskip("opentrons")
+    need_ot2_sim()
     from benchpilot.drivers import make_drivers
 
     drivers = make_drivers(ot2="sim", arm="fake", base_dir=ROOT, time_scale=0.0)

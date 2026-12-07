@@ -9,4 +9,8 @@ if [ -f "$_bp_root/ros2/install/setup.bash" ]; then
   source "$_bp_root/ros2/install/setup.bash"
 fi
 export BENCHPILOT_OT2_PYTHON="$_bp_root/.venv-ot2/bin/python"
+# Plain `colcon` (/usr/bin/colcon) runs on /usr/bin/python3, so its tests and the
+# installed nodes would get a Python without pydantic and mujoco. Run it on
+# .venv-ros's Python instead, which also sees ROS's packages and colcon itself.
+colcon() { python -m colcon "$@"; }
 unset _bp_root

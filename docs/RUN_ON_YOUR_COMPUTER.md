@@ -51,14 +51,14 @@ bash ros2/setup_venvs.sh
 source ros2/env.sh
 
 # build the ROS 2 packages again (the API launch file is new)
-cd ros2 && colcon build && cd .. && source ros2/env.sh
+cd ros2 && python -m colcon build && cd .. && source ros2/env.sh
 ```
 
 Check it (about 3 minutes):
 
 ```bash
-python -m pytest -q                       # expect: all pass (a few skip without the Node.js tests)
-cd ros2 && colcon test && colcon test-result --verbose; cd ..
+python -m pytest -q                       # expect: all pass, none skipped
+cd ros2 && python -m colcon test && python -m colcon test-result --verbose; cd ..   # expect: 27 tests, 0 failures
 ```
 
 Run it:

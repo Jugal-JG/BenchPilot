@@ -227,8 +227,10 @@ python -m pytest -q                       # the core tests (no ROS needed), now 
 cd ros2 && python -m colcon test --event-handlers console_direct+ && python -m colcon test-result --verbose
 ```
 
-Use `python -m colcon` (not plain `colcon`) so the tests run with `.venv-ros`'s Python,
-which has mujoco and pydantic. What `colcon test` runs:
+Use `python -m colcon` so the tests run with `.venv-ros`'s Python, which has mujoco
+and pydantic. (After `source ros2/env.sh`, plain `colcon` does the same: env.sh makes it
+run `python -m colcon`. Before, plain `colcon` ran the tests on `/usr/bin/python3` and two
+test files failed with "No module named 'pydantic'".) What `colcon test` runs:
 
 - `test_zone_table` (C++, gtest): the zone lock's rules.
 - `test_zone_lock_server.py` (launch_testing): starts the C++ server; the Python client the

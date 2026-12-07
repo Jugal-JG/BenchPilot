@@ -24,6 +24,8 @@ from benchpilot.drivers import make_drivers
 from benchpilot.orchestrator import Orchestrator, RunState
 from benchpilot.plan import load_plan
 
+from conftest import need_ot2_sim
+
 ROOT = Path(__file__).resolve().parents[1]
 
 PROTOCOL_TEXT = """Fill a Corning 96-well flat plate: 50 uL of dyed water from reservoir channel 1
@@ -294,7 +296,7 @@ def test_catalog_matches_opentrons_definitions():
 def test_approved_plan_runs_done_with_opentrons_simulator(bench):
     """The saved protocol passes Opentrons' own simulator, and the plan reaches DONE with the
     reader finding 50 uL per well (simulated). Run by hand here: the assistant never runs it."""
-    pytest.importorskip("opentrons")
+    need_ot2_sim()
     client, _, _ = make_client(bench, good_draft())
     body = client.post("/api/assistant/drafts", json={"text": PROTOCOL_TEXT}).json()
     client.post(f"/api/assistant/drafts/{body['draft_id']}/approve", json={"approve": True})
@@ -309,7 +311,7 @@ def test_approved_plan_runs_done_with_opentrons_simulator(bench):
 
 @pytest.mark.sim
 def test_p20_partial_plate_runs_done(bench):
-    pytest.importorskip("opentrons")
+    need_ot2_sim()
     draft = good_draft(name="p20_col1", pipette="p20_single_gen2", labware=[
         {"slot": 1, "load_name": "corning_96_wellplate_360ul_flat"},
         {"slot": 2, "load_name": "opentrons_96_tiprack_20ul"},
