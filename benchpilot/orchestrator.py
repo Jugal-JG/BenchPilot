@@ -149,7 +149,9 @@ class Orchestrator:
         on_event: Callable[[dict[str, Any]], None] | None = None,
     ) -> None:
         self.plan = plan
-        self.drivers = drivers
+        # Only the machines this plan uses: one that it doesn't name (e.g. the centrifuge in
+        # the water run) is never connected, checked, aborted or reported on.
+        self.drivers = {name: d for name, d in drivers.items() if name in plan.machines}
         self.runs_dir = Path(runs_dir)
         self.run_id = run_id or new_run_id()
         self.abort_timeout_s = abort_timeout_s

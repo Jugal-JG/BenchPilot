@@ -213,6 +213,10 @@ class MujocoArm(Driver):
             return Result(ok=False, message=f"can't move the plate to '{dst}'", error_code="BAD_PARAMS")
         if W.READER_TRAY in (src, dst) and not tray_open:
             return Result(ok=False, message="reader tray is closed", error_code="TRAY_CLOSED")
+        for place in (src, dst):
+            blocked = self.world.place_blocked(place)
+            if blocked:
+                return Result(ok=False, message=f"won't reach into {place}: {blocked}", error_code="PLACE_BLOCKED")
         uses_zone = b.path_enters_zone(b.move_path(src, dst))
         if uses_zone and not self.world.zone.acquire(self.name):
             return self._zone_refused()

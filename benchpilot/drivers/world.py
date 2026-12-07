@@ -90,9 +90,23 @@ class FakeWorld:
     plate: PlateState = field(default_factory=PlateState)
     lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
     zone: ZoneLock = field(default_factory=ZoneLock, repr=False)
+    #: Places other machines add to the bench (milestone 11), e.g. "centrifuge": a check the
+    #: arm calls before it reaches into that place. It returns None when the arm may reach in,
+    #: or a short reason why not ("the centrifuge lid is closed"). See drivers/template.py.
+    place_guards: dict[str, Callable[[], str | None]] = field(default_factory=dict, repr=False)
     #: Called with a short event name when something worth showing changes,
     #: e.g. "volumes" after the OT-2 fills the plate (the MuJoCo arm tints the wells).
     listeners: list[Callable[[str], None]] = field(default_factory=list, repr=False)
+
+    def place_blocked(self, place: str) -> str | None:
+        """Why the arm may not reach into `place` right now (None: it may)."""
+        guard = self.place_guards.get(place)
+        if guard is None:
+            return None
+        try:
+            return guard()
+        except Exception as exc:  # a broken guard blocks, it never waves the arm through
+            return f"{place} could not say whether it is safe ({exc})"
 
     def notify(self, event: str) -> None:
         for listener in list(self.listeners):

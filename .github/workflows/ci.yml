@@ -1,0 +1,95 @@
+# BenchPilot CI (milestone 11): on every push and pull request, run the tests.
+# Everything here is simulation: no hardware, no hosting, nothing deployed.
+#
+#   core       Python 3.11: every unit test and the headless simulator tests
+#              (MuJoCo physics with no window, Opentrons' own OT-2 simulator)
+#   dashboard  Node 22: the dashboard's type check and tests, and a check that the
+#              committed dashboard/dist was built from the committed source
+#   ros        ROS 2 Lyrical on Ubuntu 26.04 (the same image as the cloud tests):
+#              the core tests on ROS's Python 3.14, then colcon build and test
+
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MUJOCO_GL: egl
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install
+        run: python -m pip install -r requirements.txt
+      - name: Tests (unit + headless sim)
+        run: python -m pytest -q -ra
+
+  dashboard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+      - run: npm ci
+      - name: Type check and tests
+        run: npm run typecheck && npm test
+      - name: Built page matches the source
+        run: |
+          npm run build
+          git diff --exit-code -- dist || { echo "dashboard/dist is out of date: run npm run build and commit dist/"; exit 1; }
+          test -z "$(git status --porcelain -- dist)" || { git status --porcelain -- dist; echo "dashboard/dist is out of date"; exit 1; }
+
+  ros:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    container: ros:lyrical-ros-base-resolute
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install build tools
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ros-dev-tools python3-venv python3-pip git build-essential googletest
+      - uses: actions/checkout@v4
+      - name: Python environments and ROS test tools
+        run: |
+          bash ros2/setup_venvs.sh
+          source /opt/ros/lyrical/setup.bash
+          rosdep init || true
+          rosdep update
+          rosdep install --from-paths ros2/src --ignore-src -y
+      - name: Core tests on ROS's Python
+        run: |
+          source ros2/env.sh
+          python -m pytest -q -ra
+      - name: colcon build and test
+        run: |
+          source ros2/env.sh
+          cd ros2
+          python -m colcon build --symlink-install
+          source install/setup.bash
+          python -m colcon test --event-handlers console_direct+
+          python -m colcon test-result --verbose

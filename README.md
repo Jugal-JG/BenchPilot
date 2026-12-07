@@ -29,6 +29,7 @@ is a numbered position on the OT-2's work surface.
 - [x] **Milestone 8**: REST API on this computer: list plans, start a run, watch it, abort it; one run at a time; plain Python or over ROS 2
 - [x] **Milestone 9**: dashboard in the browser (React + TypeScript): launch with faults, live steps and machines over a WebSocket, failure category, run history. See [dashboard/README.md](dashboard/README.md)
 - [x] **Milestone 10**: plan assistant (LangChain): pasted protocol text becomes a draft plan; a checker rejects impossible labware, slots and volumes; a person approves before anything is saved, and it never starts a run
+- [x] **Milestone 11**: CI on every push (GitHub Actions: unit, headless sim, dashboard and ROS 2 tests); a driver template with contract tests every driver passes; a mock centrifuge built from it, with a spin step in `plans/water_spin_run.yaml`
 
 ## How to run it (Windows, Command Prompt)
 
@@ -219,6 +220,56 @@ and you can still write a draft by hand and have it checked. The routes:
 | `POST /api/assistant/drafts` | `{"text": "..."}`: the model drafts a plan; the answer has the draft, its errors and warnings, and both files it would save |
 | `POST /api/assistant/check` | `{"draft": {...}}`: check a draft you wrote or edited (no model needed) |
 | `POST /api/assistant/drafts/{id}/approve` | `{"approve": true}`: save the two files; refused if the draft has errors or the files exist; never starts a run |
+
+### Adding a machine: the driver template and the centrifuge (milestone 11)
+
+Every machine is a driver that speaks the same four calls (`connect`, `status`,
+`execute`, `abort`; see "Key ideas"). To add one, copy
+`benchpilot/drivers/template.py`: it is a working example (a plate sealer) with the
+six things to fill in, and its base class already gives the states, a `status()` that
+never blocks, an `abort()` that stops at once, and every injectable fault. Then add one
+line to `make_drivers()` and one case to `CASES` in `tests/test_driver_contract.py`,
+which checks the rules every driver must follow (status is quick even mid-action, abort
+stops a running action within 2 s and is safe twice, a hang is freed only by abort, an
+unknown action is refused, a disconnect raises, a "try again" says so, ...). All six
+drivers pass them: the three stand-ins, the template, the centrifuge and the MuJoCo arm.
+
+The **mock centrifuge** (`benchpilot/drivers/centrifuge.py`) was built that way. It has
+`open_lid`, `close_lid` and `spin` (rpm, duration, and `counterbalance: true`). Like a
+real one, it spins only with the lid closed, a plate in and a balance plate opposite;
+bad spin params fail preflight before anything moves; the arm won't reach in while the
+lid is closed or the rotor turns; and an abort leaves the lid locked while the rotor
+coasts to a stop. A spin is never repeated on its own (it isn't retry-safe); a lid is.
+It reports the spin's simulated length and g-force (1000 rpm for 60 s: 70 s with ramps,
+168 g with an assumed 150 mm rotor). All simulated.
+
+`plans/water_spin_run.yaml` is the water run with a spin-down between the OT-2 and the
+reader. Run it with the stand-in arm, because the MuJoCo bench has no centrifuge yet
+(the MuJoCo arm refuses the plan in preflight, before anything moves):
+
+```bat
+python -m benchpilot run plans/water_spin_run.yaml --arm fake
+```
+
+In the dashboard, pick `water_spin_run` and set the arm to `fake`. Over ROS 2 the
+centrifuge is one more machine on the workcell node (`/benchpilot/centrifuge/...`).
+
+**How long it took**: with the template and the contract tests in place, the centrifuge
+(driver, plan and its 19 tests) took about 3 minutes of my working time, and it ran
+over ROS 2 with no change to the ROS nodes, the orchestrator or the API. The one change
+to shared code came with the template: a *place guard* on the bench, which the arm asks
+before reaching into a machine's place, so a new machine can say "lid closed".
+One more small change: a run now connects, checks and stops only the machines its plan
+names (`machines:`), so a plan without the centrifuge never touches it.
+
+### CI (milestone 11)
+
+`.github/workflows/ci.yml` runs on GitHub's computers on every push and pull request,
+in three jobs: the core tests on Python 3.11 (unit tests and the headless sim tests:
+MuJoCo with no window and Opentrons' simulator), the dashboard's type check and tests
+plus a check that the committed `dashboard/dist` matches its source, and the ROS 2 job
+(Lyrical on Ubuntu 26.04: the core tests on Python 3.14, then `colcon build` and
+`colcon test`). Results are on the repository's **Actions** tab. Nothing is deployed.
 
 ### The run report (milestone 6)
 
@@ -694,7 +745,10 @@ benchpilot/
   .venv/                     the virtual environment: a private copy of Python 3.11 + packages
                              for this project only. Never edit; never commit.
 
+  .github/workflows/ci.yml   milestone 11: the CI (core, dashboard and ROS 2 jobs) on every push
+
   plans/
+    water_spin_run.yaml      milestone 11: the water run with a centrifuge spin before the read
     water_run.yaml           the 7-step plan. Each step: id, machine, action, params, timeout_s,
                              optional retries / retry_delay_s, description. Edit this to change
                              what the workcell does.
@@ -740,6 +794,9 @@ benchpilot/
       model.py               the LangChain part: the instructions, structured output into the
                              draft's shape, and BENCHPILOT_LLM (provider:model) to pick a model
     drivers/
+      template.py            milestone 11: copy this to add a machine (a working plate sealer
+                             example, with the steps to follow)
+      centrifuge.py          milestone 11: the mock centrifuge (lid, spin, balance, coasting rotor)
       __init__.py            exports the driver classes. `make_drivers()` builds the machines for a
                              normal run (simulator-backed OT-2, MuJoCo arm, mock reader);
                              `make_fake_drivers()` builds all-fake machines for fast tests
@@ -819,6 +876,8 @@ benchpilot/
                              abort while the MuJoCo arm is mid-swing
     test_dashboard.py        milestone 9: the API serves the built dashboard; the dashboard's
                              recorded test messages still match what the API sends
+    test_driver_contract.py  milestone 11: the rules every driver follows, run on all six drivers
+    test_centrifuge.py       milestone 11: the centrifuge's own rules, the spin plan DONE, chaos on it
     test_assistant.py        milestone 10 (with a fake model): the 500 uL draft is rejected with a
                              clear error; approving only saves; the pasted text stays data; every
                              check of the validator; the catalog matches Opentrons; an approved

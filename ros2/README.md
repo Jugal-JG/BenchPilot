@@ -37,7 +37,13 @@ What changed is how the pieces talk to each other.
 - **Run states and faults are topics.** Anything can listen: `ros2 topic echo /benchpilot/run_state`.
 - **The scheduler is an rclpy action client** running the same orchestrator as `python -m benchpilot run`.
 
-Why the three machines share one node: they stand on one simulated bench (where the
+The workcell node serves every machine `make_drivers()` builds, each with its own
+action and services under `/benchpilot/<machine>/`: arm, ot2, reader, and since
+milestone 11 the mock centrifuge (`plans/water_spin_run.yaml`, with the stand-in arm).
+A new machine made from `benchpilot/drivers/template.py` appears here with no change
+to the ROS code.
+
+Why the machines share one node: they stand on one simulated bench (where the
 plate is, whether the reader tray is open, how much liquid is in each well). Splitting
 them into separate processes would mean rewriting that shared state, which this
 milestone does not touch. Why the C++ node is the zone lock and not the arm: the arm's
@@ -122,7 +128,7 @@ Clone inside Ubuntu's own disk (`~/`), not under `/mnt/c/`: builds there are muc
 cd ~
 git clone https://github.com/Jugal-JG/BenchPilot.git benchpilot
 cd benchpilot
-git checkout claude/project-thread-ezn0jm      # milestone 7's branch until it is merged
+git checkout claude/project-thread-xf5esf      # milestones 7 to 12, until merged into main
 
 bash ros2/setup_venvs.sh                       # the two Python environments (about a minute)
 source ros2/env.sh                             # ROS 2 + .venv-ros + BENCHPILOT_OT2_PYTHON

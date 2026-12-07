@@ -1,0 +1,110 @@
+# The water run with a centrifuge (milestone 11): after pipetting, a short spin pulls
+# the water down and pops bubbles before the plate is read (bubbles scatter light and
+# spoil an absorbance reading).
+#
+# Machines:  arm = SO-101 robot arm   ot2 = Opentrons OT-2 liquid handler
+#            centrifuge = mock plate centrifuge   reader = plate reader
+#
+# Run it with the stand-in arm (arm: fake, or --arm fake): the MuJoCo bench has no
+# centrifuge yet, so the MuJoCo arm refuses this plan in preflight, before anything moves.
+
+name: water_spin_run
+description: Pipette dyed water into all 96 wells, spin the plate down in the centrifuge, then check the volumes with the plate reader.
+
+steps:
+  - id: preflight
+    machine: orchestrator
+    action: preflight
+    timeout_s: 10
+    retries: 2
+    retry_delay_s: 1
+    description: Check every machine is present, connected, idle, and can do its planned actions.
+
+  - id: arm_hotel_to_ot2
+    machine: arm
+    action: move_plate
+    params: {source: hotel, destination: ot2_slot_1}
+    timeout_s: 20
+    description: Arm picks the empty plate from the plate hotel and places it on OT-2 deck slot 1.
+
+  - id: ot2_run_protocol
+    machine: ot2
+    action: run_protocol
+    params: {protocol: protocols/water_transfer.py}
+    timeout_s: 30
+    description: OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.
+
+  - id: centrifuge_open_lid
+    machine: centrifuge
+    action: open_lid
+    timeout_s: 5
+    retries: 2          # a lid moves no plate: safe to try again (e.g. while the rotor coasts to a stop)
+    retry_delay_s: 0.5
+    description: Centrifuge opens its lid so the arm can load the plate.
+
+  - id: arm_ot2_to_centrifuge
+    machine: arm
+    action: move_plate
+    params: {source: ot2_slot_1, destination: centrifuge}
+    timeout_s: 20
+    description: Arm moves the filled plate from the OT-2 into the centrifuge rotor.
+
+  - id: centrifuge_close_lid
+    machine: centrifuge
+    action: close_lid
+    timeout_s: 5
+    retries: 2
+    retry_delay_s: 0.5
+    description: Centrifuge closes and locks its lid.
+
+  - id: centrifuge_spin
+    machine: centrifuge
+    action: spin
+    params:
+      rpm: 1000             # about 168 g with the assumed 150 mm rotor (simulated)
+      duration_s: 60        # at full speed; ramp up and down are added
+      counterbalance: true  # a balance plate sits opposite this one
+    timeout_s: 20
+    description: Centrifuge spins the plate down for a minute at 1000 rpm, pulling the water to the bottom of each well.
+
+  - id: centrifuge_open_lid_after
+    machine: centrifuge
+    action: open_lid
+    timeout_s: 5
+    retries: 2
+    retry_delay_s: 0.5
+    description: Centrifuge unlocks and opens its lid once the rotor has stopped.
+
+  - id: reader_open_tray
+    machine: reader
+    action: open_tray
+    timeout_s: 5
+    description: Plate reader slides its tray out so the arm can load it.
+
+  - id: arm_centrifuge_to_reader
+    machine: arm
+    action: move_plate
+    params: {source: centrifuge, destination: reader_tray}
+    timeout_s: 20
+    description: Arm moves the plate from the centrifuge onto the reader tray.
+
+  - id: reader_read
+    machine: reader
+    action: read
+    params:
+      wavelength_nm: 600
+      wells: all
+      expected_volume_ul: 100
+      tolerance_pct: 5
+      dye_abs_per_cm: 1.0
+    timeout_s: 15
+    retries: 2
+    retry_delay_s: 0.5
+    description: Reader measures absorbance and checks every well's volume.
+
+  - id: arm_reader_to_hotel
+    machine: arm
+    action: move_plate
+    params: {source: reader_tray, destination: hotel}
+    timeout_s: 20
+    description: Arm returns the plate to the hotel. Workcell is back where it started.

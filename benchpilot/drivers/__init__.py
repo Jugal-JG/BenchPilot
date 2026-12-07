@@ -2,6 +2,7 @@ from pathlib import Path
 
 from ..faults import Fault, FaultInjector
 from .base import Command, Driver, DriverState, DriverStatus, Result
+from .centrifuge import MockCentrifuge
 from .fake import FakeArm, FakeDriver, FakeOT2, FakePlateReader, measure_plate
 from .ot2_sim import SimOT2
 from .world import FakeWorld, PlateState
@@ -10,7 +11,8 @@ from .world import FakeWorld, PlateState
 def make_fake_drivers(
     *, time_scale: float = 1.0, faults: FaultInjector | list[Fault] | None = None, world: FakeWorld | None = None
 ) -> dict[str, Driver]:
-    """Build the three fake machines, keyed by the names the plan uses.
+    """Build the fake machines, keyed by the names the plan uses: the three stand-ins
+    and the mock centrifuge (milestone 11; a plan that doesn't name it never uses it).
 
     They share one FaultInjector and one FakeWorld (the bench they stand on).
     """
@@ -22,6 +24,7 @@ def make_fake_drivers(
         "arm": FakeArm("arm", **kwargs),
         "ot2": FakeOT2("ot2", **kwargs),
         "reader": FakePlateReader("reader", **kwargs),
+        "centrifuge": MockCentrifuge("centrifuge", **kwargs),
     }
 
 
@@ -63,6 +66,7 @@ __all__ = [
     "FakeOT2",
     "FakePlateReader",
     "FakeWorld",
+    "MockCentrifuge",
     "PlateState",
     "SimOT2",
     "make_drivers",

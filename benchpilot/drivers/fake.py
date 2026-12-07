@@ -154,6 +154,10 @@ class FakeArm(FakeDriver):
                               error_code="PLATE_NOT_AT_SOURCE")
             if W.READER_TRAY in (src, dst) and not self.world.reader_tray_open:
                 return Result(ok=False, message="reader tray is closed", error_code="TRAY_CLOSED")
+            for place in (src, dst):
+                blocked = self.world.place_blocked(place)
+                if blocked:
+                    return Result(ok=False, message=f"won't reach into {place}: {blocked}", error_code="PLACE_BLOCKED")
             # Zone lock: never reach into the OT-2 while it is running a protocol.
             needs_zone = W.OT2_SLOT_1 in (src, dst)
             if needs_zone and not self.world.zone.acquire(self.name):

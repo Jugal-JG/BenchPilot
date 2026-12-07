@@ -30,7 +30,8 @@ def test_hung_machine_times_out_and_aborts_everything(fast_plan, tmp_path):
     assert result.state == RunState.FAILED
     assert result.failure_category == FailureCategory.TIMEOUT
     assert result.failed_step == "arm_ot2_to_reader"
-    assert all(d.abort_calls == 1 for d in drivers.values())  # every machine told to stop
+    assert all(drivers[m].abort_calls == 1 for m in fast_plan.machines)  # every machine of the plan told to stop
+    assert drivers["centrifuge"].abort_calls == 0  # a machine the plan doesn't use is left alone
     states = [r["to_state"] for r in events(result.log_path, "state_changed")]
     assert states == ["PREFLIGHT", "RUNNING", "SAFE_STOP", "FAILED"]
 

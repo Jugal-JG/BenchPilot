@@ -136,6 +136,18 @@ def test_start_abort_and_a_fresh_bench_after(api):
     assert v["state"] == "DONE", v
 
 
+def test_centrifuge_plan_done_over_ros(api):
+    """Milestone 11: the mock centrifuge is one more machine on the workcell node, with its
+    own action and services; the spin plan runs DONE over ROS (with the stand-in arm)."""
+    code, v = api.call("POST", "/api/runs", {"plan": "water_spin_run", "arm": "fake", "ot2": "fake", "speed": 5})
+    assert code == 202, v
+    v = api.wait_finished()
+    assert v["state"] == "DONE", v
+    spin = next(s for s in v["steps"] if s["id"] == "centrifuge_spin")
+    assert spin["status"] == "ok" and spin["sim_seconds"] == 70.0
+    assert v["machines"]["centrifuge"]["state"] == "IDLE"
+
+
 @needs_ot2_sim
 def test_water_run_done_with_opentrons_simulator_over_ros(api):
     code, v = api.call("POST", "/api/runs", {"plan": "water_run"})

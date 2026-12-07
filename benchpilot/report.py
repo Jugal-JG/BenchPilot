@@ -57,7 +57,7 @@ class RunSummary:
     duration_s: float | None
     qc_passed: bool | None
     step_durations: dict[str, float]  # step id -> seconds of computer time, for steps that finished OK
-    sim_seconds: dict[str, float]  # step id -> simulated seconds (MuJoCo arm moves only)
+    sim_seconds: dict[str, float]  # step id -> simulated seconds (MuJoCo arm moves, centrifuge spins)
     scenario: str  # what was injected, e.g. "reader_read:transient:3" or "no fault"
     faults_injected: bool | None  # None: the log doesn't say (logs from before milestone 6)
 
@@ -275,7 +275,7 @@ class Report:
 
     def step_values(self, simulated: bool = False) -> dict[str, list[float]]:
         """Per step: its durations in the runs where it finished OK, steps in the order
-        they first appear. simulated=True: the MuJoCo arm's simulated seconds instead."""
+        they first appear. simulated=True: the simulated seconds instead (MuJoCo arm, centrifuge)."""
         values: dict[str, list[float]] = {}
         for r in self.runs:
             for sid, d in (r.sim_seconds if simulated else r.step_durations).items():
