@@ -1,0 +1,63 @@
+{
+ "draft_id": "d2",
+ "source": "edited",
+ "draft": {
+  "name": "dye_fill",
+  "description": "Dyed water into every well, then a volume check.",
+  "labware": [
+   {
+    "slot": 1,
+    "load_name": "corning_96_wellplate_360ul_flat",
+    "label": "assay plate"
+   },
+   {
+    "slot": 2,
+    "load_name": "opentrons_96_tiprack_300ul",
+    "label": ""
+   },
+   {
+    "slot": 3,
+    "load_name": "nest_12_reservoir_15ml",
+    "label": "water + dye"
+   }
+  ],
+  "pipette": "p300_single_gen2",
+  "mount": "left",
+  "transfers": [
+   {
+    "source_slot": 3,
+    "source_well": "A1",
+    "dest_wells": [
+     "all"
+    ],
+    "volume_ul": 500.0,
+    "new_tip": "once"
+   }
+  ],
+  "read": {
+   "wavelength_nm": 600,
+   "tolerance_pct": 5.0
+  },
+  "assumptions": []
+ },
+ "issues": [
+  {
+   "level": "error",
+   "where": "transfers[0]",
+   "message": "impossible volume: 500 uL into each well, but a well of corning_96_wellplate_360ul_flat holds at most 360 uL"
+  },
+  {
+   "level": "warning",
+   "where": "transfers[0]",
+   "message": "500 uL is more than p300_single_gen2 holds (300 uL), so each well takes 2 trips"
+  },
+  {
+   "level": "error",
+   "where": "transfers",
+   "message": "slot 3 well A1 would have to give 48000 uL, but it holds at most 15000 uL"
+  }
+ ],
+ "ok": false,
+ "approved": null,
+ "simulated": true
+}

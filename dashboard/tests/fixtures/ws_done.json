@@ -9,8 +9,8 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-07T00:54:25.454+00:00",
-   "run_id": "20261207-005425-c0b765",
+   "ts": "2026-12-07T01:06:11.668+00:00",
+   "run_id": "20261207-010611-5b69de",
    "step_id": null,
    "event": "run_started",
    "duration_s": null,
@@ -24,7 +24,7 @@
    "started_by": "api"
   },
   "run": {
-   "run_id": "20261207-005425-c0b765",
+   "run_id": "20261207-010611-5b69de",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -139,7 +139,7 @@
    "message": "",
    "qc": null,
    "faults": [],
-   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "started_at": "2026-12-07T01:06:11.668+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -150,8 +150,8 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-07T00:54:25.454+00:00",
-   "run_id": "20261207-005425-c0b765",
+   "ts": "2026-12-07T01:06:11.669+00:00",
+   "run_id": "20261207-010611-5b69de",
    "step_id": null,
    "event": "state_changed",
    "duration_s": null,
@@ -160,7 +160,7 @@
    "to_state": "PREFLIGHT"
   },
   "run": {
-   "run_id": "20261207-005425-c0b765",
+   "run_id": "20261207-010611-5b69de",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -275,7 +275,7 @@
    "message": "",
    "qc": null,
    "faults": [],
-   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "started_at": "2026-12-07T01:06:11.668+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -286,8 +286,8 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-07T00:54:25.455+00:00",
-   "run_id": "20261207-005425-c0b765",
+   "ts": "2026-12-07T01:06:11.669+00:00",
+   "run_id": "20261207-010611-5b69de",
    "step_id": "preflight",
    "event": "step_started",
    "duration_s": null,
@@ -296,7 +296,7 @@
    "action": "preflight"
   },
   "run": {
-   "run_id": "20261207-005425-c0b765",
+   "run_id": "20261207-010611-5b69de",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -411,7 +411,7 @@
    "message": "",
    "qc": null,
    "faults": [],
-   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "started_at": "2026-12-07T01:06:11.668+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -423,7 +423,7 @@
   "type": "event",
   "event": null,
   "run": {
-   "run_id": "20261207-005425-c0b765",
+   "run_id": "20261207-010611-5b69de",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -538,7 +538,7 @@
    "message": "",
    "qc": null,
    "faults": [],
-   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "started_at": "2026-12-07T01:06:11.668+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -550,7 +550,7 @@
   "type": "event",
   "event": null,
   "run": {
-   "run_id": "20261207-005425-c0b765",
+   "run_id": "20261207-010611-5b69de",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -665,7 +665,7 @@
    "message": "",
    "qc": null,
    "faults": [],
-   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "started_at": "2026-12-07T01:06:11.668+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -677,7 +677,7 @@
   "type": "event",
   "event": null,
   "run": {
-   "run_id": "20261207-005425-c0b765",
+   "run_id": "20261207-010611-5b69de",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -792,7 +792,7 @@
    "message": "",
    "qc": null,
    "faults": [],
-   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "started_at": "2026-12-07T01:06:11.668+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -803,15 +803,15 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-07T00:54:25.466+00:00",
-   "run_id": "20261207-005425-c0b765",
+   "ts": "2026-12-07T01:06:11.679+00:00",
+   "run_id": "20261207-010611-5b69de",
    "step_id": "preflight",
    "event": "step_ok",
-   "duration_s": 0.011,
+   "duration_s": 0.009,
    "state": "PREFLIGHT"
   },
   "run": {
-   "run_id": "20261207-005425-c0b765",
+   "run_id": "20261207-010611-5b69de",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -833,7 +833,7 @@
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.011,
+     "duration_s": 0.009,
      "error": null,
      "sim_seconds": null
     },
@@ -842,8 +842,8 @@
      "machine": "arm",
      "action": "move_plate",
      "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
-     "status": "pending",
-     "attempts": 0,
+     "status": "running",
+     "attempts": 1,
      "duration_s": null,
      "error": null,
      "sim_seconds": null
@@ -906,8 +906,8 @@
    ],
    "machines": {
     "arm": {
-     "state": "IDLE",
-     "detail": "connected (fake)",
+     "state": "BUSY",
+     "detail": "move_plate",
      "holding_plate": null
     },
     "ot2": {
@@ -926,7 +926,7 @@
    "message": "",
    "qc": null,
    "faults": [],
-   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "started_at": "2026-12-07T01:06:11.668+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -937,8 +937,8 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-07T00:54:25.466+00:00",
-   "run_id": "20261207-005425-c0b765",
+   "ts": "2026-12-07T01:06:11.679+00:00",
+   "run_id": "20261207-010611-5b69de",
    "step_id": null,
    "event": "state_changed",
    "duration_s": null,
@@ -947,7 +947,7 @@
    "to_state": "RUNNING"
   },
   "run": {
-   "run_id": "20261207-005425-c0b765",
+   "run_id": "20261207-010611-5b69de",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -969,7 +969,7 @@
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.011,
+     "duration_s": 0.009,
      "error": null,
      "sim_seconds": null
     },
@@ -978,8 +978,8 @@
      "machine": "arm",
      "action": "move_plate",
      "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
-     "status": "pending",
-     "attempts": 0,
+     "status": "running",
+     "attempts": 1,
      "duration_s": null,
      "error": null,
      "sim_seconds": null
@@ -1042,8 +1042,8 @@
    ],
    "machines": {
     "arm": {
-     "state": "IDLE",
-     "detail": "connected (fake)",
+     "state": "BUSY",
+     "detail": "move_plate",
      "holding_plate": null
     },
     "ot2": {
@@ -1062,7 +1062,7 @@
    "message": "",
    "qc": null,
    "faults": [],
-   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "started_at": "2026-12-07T01:06:11.668+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -1073,8 +1073,8 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-07T00:54:25.467+00:00",
-   "run_id": "20261207-005425-c0b765",
+   "ts": "2026-12-07T01:06:11.679+00:00",
+   "run_id": "20261207-010611-5b69de",
    "step_id": "arm_hotel_to_ot2",
    "event": "step_started",
    "duration_s": null,
@@ -1087,7 +1087,7 @@
    }
   },
   "run": {
-   "run_id": "20261207-005425-c0b765",
+   "run_id": "20261207-010611-5b69de",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -1109,7 +1109,7 @@
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.011,
+     "duration_s": 0.009,
      "error": null,
      "sim_seconds": null
     },
@@ -1202,7 +1202,7 @@
    "message": "",
    "qc": null,
    "faults": [],
-   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "started_at": "2026-12-07T01:06:11.668+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -1213,8 +1213,8 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-07T00:54:25.488+00:00",
-   "run_id": "20261207-005425-c0b765",
+   "ts": "2026-12-07T01:06:11.700+00:00",
+   "run_id": "20261207-010611-5b69de",
    "step_id": "arm_hotel_to_ot2",
    "event": "step_ok",
    "duration_s": 0.021,
@@ -1226,7 +1226,7 @@
    }
   },
   "run": {
-   "run_id": "20261207-005425-c0b765",
+   "run_id": "20261207-010611-5b69de",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -1248,7 +1248,7 @@
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.011,
+     "duration_s": 0.009,
      "error": null,
      "sim_seconds": null
     },
@@ -1268,8 +1268,8 @@
      "machine": "ot2",
      "action": "run_protocol",
      "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
-     "status": "running",
-     "attempts": 1,
+     "status": "pending",
+     "attempts": 0,
      "duration_s": null,
      "error": null,
      "sim_seconds": null
@@ -1326,8 +1326,8 @@
      "holding_plate": null
     },
     "ot2": {
-     "state": "BUSY",
-     "detail": "run_protocol",
+     "state": "IDLE",
+     "detail": "connected (fake)",
      "holding_plate": null
     },
     "reader": {
@@ -1341,7 +1341,7 @@
    "message": "",
    "qc": null,
    "faults": [],
-   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "started_at": "2026-12-07T01:06:11.668+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -1352,8 +1352,8 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-07T00:54:25.489+00:00",
-   "run_id": "20261207-005425-c0b765",
+   "ts": "2026-12-07T01:06:11.701+00:00",
+   "run_id": "20261207-010611-5b69de",
    "step_id": "ot2_run_protocol",
    "event": "step_started",
    "duration_s": null,
@@ -1365,7 +1365,7 @@
    }
   },
   "run": {
-   "run_id": "20261207-005425-c0b765",
+   "run_id": "20261207-010611-5b69de",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -1387,7 +1387,7 @@
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.011,
+     "duration_s": 0.009,
      "error": null,
      "sim_seconds": null
     },
@@ -1480,7 +1480,7 @@
    "message": "",
    "qc": null,
    "faults": [],
-   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "started_at": "2026-12-07T01:06:11.668+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -1491,11 +1491,11 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-07T00:54:25.530+00:00",
-   "run_id": "20261207-005425-c0b765",
+   "ts": "2026-12-07T01:06:11.744+00:00",
+   "run_id": "20261207-010611-5b69de",
    "step_id": "ot2_run_protocol",
    "event": "step_ok",
-   "duration_s": 0.041,
+   "duration_s": 0.043,
    "state": "RUNNING",
    "attempts": 1,
    "data": {
@@ -1505,7 +1505,7 @@
    }
   },
   "run": {
-   "run_id": "20261207-005425-c0b765",
+   "run_id": "20261207-010611-5b69de",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -1527,7 +1527,7 @@
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.011,
+     "duration_s": 0.009,
      "error": null,
      "sim_seconds": null
     },
@@ -1549,7 +1549,7 @@
      "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.041,
+     "duration_s": 0.043,
      "error": null,
      "sim_seconds": null
     },
@@ -1620,7 +1620,7 @@
    "message": "",
    "qc": null,
    "faults": [],
-   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "started_at": "2026-12-07T01:06:11.668+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -1631,8 +1631,8 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-07T00:54:25.530+00:00",
-   "run_id": "20261207-005425-c0b765",
+   "ts": "2026-12-07T01:06:11.744+00:00",
+   "run_id": "20261207-010611-5b69de",
    "step_id": "reader_open_tray",
    "event": "step_started",
    "duration_s": null,
@@ -1642,7 +1642,7 @@
    "params": {}
   },
   "run": {
-   "run_id": "20261207-005425-c0b765",
+   "run_id": "20261207-010611-5b69de",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -1664,7 +1664,7 @@
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.011,
+     "duration_s": 0.009,
      "error": null,
      "sim_seconds": null
     },
@@ -1686,7 +1686,7 @@
      "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.041,
+     "duration_s": 0.043,
      "error": null,
      "sim_seconds": null
     },
@@ -1757,7 +1757,7 @@
    "message": "",
    "qc": null,
    "faults": [],
-   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "started_at": "2026-12-07T01:06:11.668+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -1768,8 +1768,8 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-07T00:54:25.537+00:00",
-   "run_id": "20261207-005425-c0b765",
+   "ts": "2026-12-07T01:06:11.751+00:00",
+   "run_id": "20261207-010611-5b69de",
    "step_id": "reader_open_tray",
    "event": "step_ok",
    "duration_s": 0.007,
@@ -1778,7 +1778,7 @@
    "data": {}
   },
   "run": {
-   "run_id": "20261207-005425-c0b765",
+   "run_id": "20261207-010611-5b69de",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -1800,7 +1800,7 @@
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.011,
+     "duration_s": 0.009,
      "error": null,
      "sim_seconds": null
     },
@@ -1822,7 +1822,7 @@
      "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.041,
+     "duration_s": 0.043,
      "error": null,
      "sim_seconds": null
     },
@@ -1893,7 +1893,7 @@
    "message": "",
    "qc": null,
    "faults": [],
-   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "started_at": "2026-12-07T01:06:11.668+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -1904,8 +1904,8 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-07T00:54:25.537+00:00",
-   "run_id": "20261207-005425-c0b765",
+   "ts": "2026-12-07T01:06:11.751+00:00",
+   "run_id": "20261207-010611-5b69de",
    "step_id": "arm_ot2_to_reader",
    "event": "step_started",
    "duration_s": null,
@@ -1918,7 +1918,7 @@
    }
   },
   "run": {
-   "run_id": "20261207-005425-c0b765",
+   "run_id": "20261207-010611-5b69de",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -1940,7 +1940,7 @@
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.011,
+     "duration_s": 0.009,
      "error": null,
      "sim_seconds": null
     },
@@ -1962,7 +1962,7 @@
      "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.041,
+     "duration_s": 0.043,
      "error": null,
      "sim_seconds": null
     },
@@ -2033,7 +2033,7 @@
    "message": "",
    "qc": null,
    "faults": [],
-   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "started_at": "2026-12-07T01:06:11.668+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -2044,11 +2044,11 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-07T00:54:25.558+00:00",
-   "run_id": "20261207-005425-c0b765",
+   "ts": "2026-12-07T01:06:11.779+00:00",
+   "run_id": "20261207-010611-5b69de",
    "step_id": "arm_ot2_to_reader",
    "event": "step_ok",
-   "duration_s": 0.021,
+   "duration_s": 0.028,
    "state": "RUNNING",
    "attempts": 1,
    "data": {
@@ -2057,7 +2057,7 @@
    }
   },
   "run": {
-   "run_id": "20261207-005425-c0b765",
+   "run_id": "20261207-010611-5b69de",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -2079,7 +2079,7 @@
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.011,
+     "duration_s": 0.009,
      "error": null,
      "sim_seconds": null
     },
@@ -2101,7 +2101,7 @@
      "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.041,
+     "duration_s": 0.043,
      "error": null,
      "sim_seconds": null
     },
@@ -2123,7 +2123,7 @@
      "description": "Arm moves the filled plate from the OT-2 onto the reader tray.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.021,
+     "duration_s": 0.028,
      "error": null,
      "sim_seconds": null
     },
@@ -2172,7 +2172,7 @@
    "message": "",
    "qc": null,
    "faults": [],
-   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "started_at": "2026-12-07T01:06:11.668+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -2183,8 +2183,8 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-07T00:54:25.558+00:00",
-   "run_id": "20261207-005425-c0b765",
+   "ts": "2026-12-07T01:06:11.779+00:00",
+   "run_id": "20261207-010611-5b69de",
    "step_id": "reader_read",
    "event": "step_started",
    "duration_s": null,
@@ -2200,7 +2200,7 @@
    }
   },
   "run": {
-   "run_id": "20261207-005425-c0b765",
+   "run_id": "20261207-010611-5b69de",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -2222,7 +2222,7 @@
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.011,
+     "duration_s": 0.009,
      "error": null,
      "sim_seconds": null
     },
@@ -2244,7 +2244,7 @@
      "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.041,
+     "duration_s": 0.043,
      "error": null,
      "sim_seconds": null
     },
@@ -2266,7 +2266,7 @@
      "description": "Arm moves the filled plate from the OT-2 onto the reader tray.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.021,
+     "duration_s": 0.028,
      "error": null,
      "sim_seconds": null
     },
@@ -2315,7 +2315,7 @@
    "message": "",
    "qc": null,
    "faults": [],
-   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "started_at": "2026-12-07T01:06:11.668+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -2326,8 +2326,8 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-07T00:54:25.580+00:00",
-   "run_id": "20261207-005425-c0b765",
+   "ts": "2026-12-07T01:06:11.802+00:00",
+   "run_id": "20261207-010611-5b69de",
    "step_id": "reader_read",
    "event": "step_ok",
    "duration_s": 0.022,
@@ -2351,7 +2351,7 @@
    }
   },
   "run": {
-   "run_id": "20261207-005425-c0b765",
+   "run_id": "20261207-010611-5b69de",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -2373,7 +2373,7 @@
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.011,
+     "duration_s": 0.009,
      "error": null,
      "sim_seconds": null
     },
@@ -2395,7 +2395,7 @@
      "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.041,
+     "duration_s": 0.043,
      "error": null,
      "sim_seconds": null
     },
@@ -2417,7 +2417,7 @@
      "description": "Arm moves the filled plate from the OT-2 onto the reader tray.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.021,
+     "duration_s": 0.028,
      "error": null,
      "sim_seconds": null
     },
@@ -2466,7 +2466,7 @@
    "message": "",
    "qc": null,
    "faults": [],
-   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "started_at": "2026-12-07T01:06:11.668+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -2477,8 +2477,8 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-07T00:54:25.581+00:00",
-   "run_id": "20261207-005425-c0b765",
+   "ts": "2026-12-07T01:06:11.802+00:00",
+   "run_id": "20261207-010611-5b69de",
    "step_id": "arm_reader_to_hotel",
    "event": "step_started",
    "duration_s": null,
@@ -2491,7 +2491,7 @@
    }
   },
   "run": {
-   "run_id": "20261207-005425-c0b765",
+   "run_id": "20261207-010611-5b69de",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -2513,7 +2513,7 @@
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.011,
+     "duration_s": 0.009,
      "error": null,
      "sim_seconds": null
     },
@@ -2535,7 +2535,7 @@
      "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.041,
+     "duration_s": 0.043,
      "error": null,
      "sim_seconds": null
     },
@@ -2557,7 +2557,7 @@
      "description": "Arm moves the filled plate from the OT-2 onto the reader tray.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.021,
+     "duration_s": 0.028,
      "error": null,
      "sim_seconds": null
     },
@@ -2606,7 +2606,7 @@
    "message": "",
    "qc": null,
    "faults": [],
-   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "started_at": "2026-12-07T01:06:11.668+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -2617,11 +2617,11 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-07T00:54:25.601+00:00",
-   "run_id": "20261207-005425-c0b765",
+   "ts": "2026-12-07T01:06:11.824+00:00",
+   "run_id": "20261207-010611-5b69de",
    "step_id": "arm_reader_to_hotel",
    "event": "step_ok",
-   "duration_s": 0.021,
+   "duration_s": 0.022,
    "state": "RUNNING",
    "attempts": 1,
    "data": {
@@ -2630,7 +2630,7 @@
    }
   },
   "run": {
-   "run_id": "20261207-005425-c0b765",
+   "run_id": "20261207-010611-5b69de",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -2652,7 +2652,7 @@
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.011,
+     "duration_s": 0.009,
      "error": null,
      "sim_seconds": null
     },
@@ -2674,7 +2674,7 @@
      "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.041,
+     "duration_s": 0.043,
      "error": null,
      "sim_seconds": null
     },
@@ -2696,7 +2696,7 @@
      "description": "Arm moves the filled plate from the OT-2 onto the reader tray.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.021,
+     "duration_s": 0.028,
      "error": null,
      "sim_seconds": null
     },
@@ -2718,7 +2718,7 @@
      "description": "Arm returns the plate to the hotel. Workcell is back where it started.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.021,
+     "duration_s": 0.022,
      "error": null,
      "sim_seconds": null
     }
@@ -2745,7 +2745,7 @@
    "message": "",
    "qc": null,
    "faults": [],
-   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "started_at": "2026-12-07T01:06:11.668+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -2756,8 +2756,8 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-07T00:54:25.602+00:00",
-   "run_id": "20261207-005425-c0b765",
+   "ts": "2026-12-07T01:06:11.825+00:00",
+   "run_id": "20261207-010611-5b69de",
    "step_id": null,
    "event": "state_changed",
    "duration_s": null,
@@ -2766,7 +2766,7 @@
    "to_state": "DONE"
   },
   "run": {
-   "run_id": "20261207-005425-c0b765",
+   "run_id": "20261207-010611-5b69de",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -2788,7 +2788,7 @@
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.011,
+     "duration_s": 0.009,
      "error": null,
      "sim_seconds": null
     },
@@ -2810,7 +2810,7 @@
      "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.041,
+     "duration_s": 0.043,
      "error": null,
      "sim_seconds": null
     },
@@ -2832,7 +2832,7 @@
      "description": "Arm moves the filled plate from the OT-2 onto the reader tray.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.021,
+     "duration_s": 0.028,
      "error": null,
      "sim_seconds": null
     },
@@ -2854,7 +2854,7 @@
      "description": "Arm returns the plate to the hotel. Workcell is back where it started.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.021,
+     "duration_s": 0.022,
      "error": null,
      "sim_seconds": null
     }
@@ -2881,7 +2881,7 @@
    "message": "",
    "qc": null,
    "faults": [],
-   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "started_at": "2026-12-07T01:06:11.668+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -2892,8 +2892,8 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-07T00:54:25.602+00:00",
-   "run_id": "20261207-005425-c0b765",
+   "ts": "2026-12-07T01:06:11.825+00:00",
+   "run_id": "20261207-010611-5b69de",
    "step_id": null,
    "event": "qc_result",
    "duration_s": null,
@@ -2914,7 +2914,7 @@
    }
   },
   "run": {
-   "run_id": "20261207-005425-c0b765",
+   "run_id": "20261207-010611-5b69de",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -2936,7 +2936,7 @@
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.011,
+     "duration_s": 0.009,
      "error": null,
      "sim_seconds": null
     },
@@ -2958,7 +2958,7 @@
      "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.041,
+     "duration_s": 0.043,
      "error": null,
      "sim_seconds": null
     },
@@ -2980,7 +2980,7 @@
      "description": "Arm moves the filled plate from the OT-2 onto the reader tray.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.021,
+     "duration_s": 0.028,
      "error": null,
      "sim_seconds": null
     },
@@ -3002,7 +3002,7 @@
      "description": "Arm returns the plate to the hotel. Workcell is back where it started.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.021,
+     "duration_s": 0.022,
      "error": null,
      "sim_seconds": null
     }
@@ -3044,7 +3044,7 @@
     }
    },
    "faults": [],
-   "started_at": "2026-12-07T00:54:25.454+00:00",
+   "started_at": "2026-12-07T01:06:11.668+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -3055,16 +3055,16 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-07T00:54:25.602+00:00",
-   "run_id": "20261207-005425-c0b765",
+   "ts": "2026-12-07T01:06:11.825+00:00",
+   "run_id": "20261207-010611-5b69de",
    "step_id": null,
    "event": "run_done",
-   "duration_s": 0.148,
+   "duration_s": 0.157,
    "state": "DONE",
    "qc_passed": true
   },
   "run": {
-   "run_id": "20261207-005425-c0b765",
+   "run_id": "20261207-010611-5b69de",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -3086,7 +3086,7 @@
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.011,
+     "duration_s": 0.009,
      "error": null,
      "sim_seconds": null
     },
@@ -3108,7 +3108,7 @@
      "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.041,
+     "duration_s": 0.043,
      "error": null,
      "sim_seconds": null
     },
@@ -3130,7 +3130,7 @@
      "description": "Arm moves the filled plate from the OT-2 onto the reader tray.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.021,
+     "duration_s": 0.028,
      "error": null,
      "sim_seconds": null
     },
@@ -3152,7 +3152,7 @@
      "description": "Arm returns the plate to the hotel. Workcell is back where it started.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.021,
+     "duration_s": 0.022,
      "error": null,
      "sim_seconds": null
     }
@@ -3194,9 +3194,9 @@
     }
    },
    "faults": [],
-   "started_at": "2026-12-07T00:54:25.454+00:00",
-   "ended_at": "2026-12-07T00:54:25.602+00:00",
-   "duration_s": 0.148,
+   "started_at": "2026-12-07T01:06:11.668+00:00",
+   "ended_at": "2026-12-07T01:06:11.825+00:00",
+   "duration_s": 0.157,
    "abort_requested": false,
    "n_events": 23,
    "simulated": true
@@ -3205,7 +3205,7 @@
  {
   "type": "run_finished",
   "run": {
-   "run_id": "20261207-005425-c0b765",
+   "run_id": "20261207-010611-5b69de",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -3227,7 +3227,7 @@
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.011,
+     "duration_s": 0.009,
      "error": null,
      "sim_seconds": null
     },
@@ -3249,7 +3249,7 @@
      "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.041,
+     "duration_s": 0.043,
      "error": null,
      "sim_seconds": null
     },
@@ -3271,7 +3271,7 @@
      "description": "Arm moves the filled plate from the OT-2 onto the reader tray.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.021,
+     "duration_s": 0.028,
      "error": null,
      "sim_seconds": null
     },
@@ -3293,7 +3293,7 @@
      "description": "Arm returns the plate to the hotel. Workcell is back where it started.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.021,
+     "duration_s": 0.022,
      "error": null,
      "sim_seconds": null
     }
@@ -3335,9 +3335,9 @@
     }
    },
    "faults": [],
-   "started_at": "2026-12-07T00:54:25.454+00:00",
-   "ended_at": "2026-12-07T00:54:25.602+00:00",
-   "duration_s": 0.148,
+   "started_at": "2026-12-07T01:06:11.668+00:00",
+   "ended_at": "2026-12-07T01:06:11.825+00:00",
+   "duration_s": 0.157,
    "abort_requested": false,
    "n_events": 23,
    "simulated": true

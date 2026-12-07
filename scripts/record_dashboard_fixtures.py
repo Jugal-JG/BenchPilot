@@ -4,7 +4,8 @@
 
 Runs the water run twice with the stand-in machines through the real API and
 WebSocket (one run DONE, one with an injected drop_plate fault) and saves every
-pushed message, plus /api/plans and /api/faults. The dashboard's tests replay
+pushed message, plus /api/plans and /api/faults and two answers of the plan
+assistant's checker (a good draft, and one with an impossible volume). The dashboard's tests replay
 these messages, so they test against the API's real format. Re-run this after
 changing the API's messages. Every number in them is a simulation number.
 """
@@ -22,9 +23,25 @@ sys.path.insert(0, str(ROOT))
 from fastapi.testclient import TestClient  # noqa: E402
 
 from benchpilot.api.app import create_app  # noqa: E402
+from benchpilot.api.assistant_routes import make_assistant  # noqa: E402
 from benchpilot.api.runner import PlainBackend, RunManager  # noqa: E402
 
 OUT = ROOT / "dashboard" / "tests" / "fixtures"
+
+EXAMPLE_DRAFT = {
+    "name": "dye_fill",
+    "description": "Dyed water into every well, then a volume check.",
+    "labware": [
+        {"slot": 1, "load_name": "corning_96_wellplate_360ul_flat", "label": "assay plate"},
+        {"slot": 2, "load_name": "opentrons_96_tiprack_300ul", "label": ""},
+        {"slot": 3, "load_name": "nest_12_reservoir_15ml", "label": "water + dye"},
+    ],
+    "pipette": "p300_single_gen2",
+    "mount": "left",
+    "transfers": [{"source_slot": 3, "source_well": "A1", "dest_wells": ["all"], "volume_ul": 100, "new_tip": "once"}],
+    "read": {"wavelength_nm": 600, "tolerance_pct": 5},
+    "assumptions": [],
+}
 
 
 def record(client: TestClient, body: dict) -> list[dict]:
@@ -45,7 +62,7 @@ def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         manager = RunManager(PlainBackend(), root=ROOT, runs_dir=Path(tmp) / "runs")
-        client = TestClient(create_app(manager))
+        client = TestClient(create_app(manager, assistant=make_assistant(manager)))
         fast = {"plan": "water_run", "arm": "fake", "ot2": "fake", "speed": 50}
         runs = {
             "ws_done.json": record(client, fast),
@@ -55,6 +72,12 @@ def main() -> int:
             (OUT / name).write_text(json.dumps(messages, indent=1) + "\n", encoding="utf-8")
         (OUT / "plans.json").write_text(json.dumps(client.get("/api/plans").json(), indent=1) + "\n")
         (OUT / "faults.json").write_text(json.dumps(client.get("/api/faults").json(), indent=1) + "\n")
+        # the plan assistant's checker, on a good draft and on one with an impossible volume
+        for name, volume in (("draft_ok.json", 100), ("draft_too_much.json", 500)):
+            draft = {**EXAMPLE_DRAFT, "transfers": [{**EXAMPLE_DRAFT["transfers"][0], "volume_ul": volume}]}
+            r = client.post("/api/assistant/check", json={"draft": draft})
+            assert r.status_code == 200, r.text
+            (OUT / name).write_text(json.dumps(r.json(), indent=1) + "\n", encoding="utf-8")
     print(f"wrote {len(list(OUT.glob('*.json')))} files to {OUT.relative_to(ROOT)}")
     return 0
 

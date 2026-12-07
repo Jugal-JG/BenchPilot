@@ -28,6 +28,7 @@ is a numbered position on the OT-2's work surface.
 - [x] **Milestone 7**: ROS 2 version (Lyrical, in WSL Ubuntu 26.04): steps as actions, the OT-2 zone lock as a C++ service, run states and faults as topics, one launch file. See [ros2/README.md](ros2/README.md)
 - [x] **Milestone 8**: REST API on this computer: list plans, start a run, watch it, abort it; one run at a time; plain Python or over ROS 2
 - [x] **Milestone 9**: dashboard in the browser (React + TypeScript): launch with faults, live steps and machines over a WebSocket, failure category, run history. See [dashboard/README.md](dashboard/README.md)
+- [x] **Milestone 10**: plan assistant (LangChain): pasted protocol text becomes a draft plan; a checker rejects impossible labware, slots and volumes; a person approves before anything is saved, and it never starts a run
 
 ## How to run it (Windows, Command Prompt)
 
@@ -160,6 +161,64 @@ the run stops, its failure category (e.g. `PLATE_DROPPED`) appears in red at onc
 **Abort** stops a run that is going. The history lists every log in `runs\`; click one
 to open it. The page is already built, so this needs no Node.js; to change the page,
 see [dashboard/README.md](dashboard/README.md).
+
+### The plan assistant (milestone 10)
+
+Paste a protocol in plain words ("put 50 uL of dyed water from channel 1 of a NEST
+12-well reservoir into every well of a Corning plate, then check the volumes") and a
+language model turns it into a **draft**: the labware on each deck slot, the pipette,
+the transfers and the volume check. The draft is then checked by ordinary code, not
+by the model (`benchpilot/assistant/draft.py`):
+
+- every labware name is one BenchPilot knows (`benchpilot/assistant/catalog.py`, checked
+  against Opentrons' own definitions by a test), every slot is 1 to 11 and used once,
+  and slot 1 holds the 96-well plate the arm carries;
+- the tips fit the pipette, and every source well and destination well exists;
+- **volumes are possible**: no well gets more than it holds (a Corning well holds
+  360 uL, so 500 uL is rejected with "impossible volume: 500 uL into each well, but a
+  well of corning_96_wellplate_360ul_flat holds at most 360 uL"), no source runs dry,
+  no volume is below the pipette's minimum, and there are enough tips;
+- a warning if the volume check would often fail on reader noise alone: the mock
+  reader's noise is about 0.74 uL (1 sd) in a Corning well (simulated), so 50 uL at
+  ±5 % fails about 7 % of runs; the warning suggests a wider tolerance.
+
+Nothing happens on its own. You read the draft and both files it would save (the plan
+in `plans\` and the OT-2 protocol in `protocols\`), tick that you've read them and press
+**Approve and save**. Approving only writes the two files (it never overwrites one), and
+never starts a run: the new plan shows up under Launch, and you start it yourself. A
+draft with any error can't be approved; you can edit it (as JSON) and check it again.
+The pasted text is handed to the model as data, never as instructions, and the
+protocol file is written by BenchPilot's own template, not by the model.
+
+**Plugging in a model.** BenchPilot doesn't pick a provider. Install LangChain and the
+package for the provider you want, set the provider's API key the way that package
+expects, and tell BenchPilot which model to use with `BENCHPILOT_LLM` in the form
+`provider:model`, before you start the API:
+
+```bat
+:: Command Prompt (in Ubuntu: export NAME=value instead of set)
+pip install langchain langchain-anthropic
+set ANTHROPIC_API_KEY=your-key
+set BENCHPILOT_LLM=anthropic:the-model-name
+python -m benchpilot serve
+```
+
+Other providers work the same way, for example `langchain-openai` with `OPENAI_API_KEY`
+and `BENCHPILOT_LLM=openai:the-model-name`, or `langchain-ollama` with
+`BENCHPILOT_LLM=ollama:the-model-name` for a model running on your own computer (no
+key). The key stays in your environment: BenchPilot never reads, stores or logs it, and
+the provider's package reads it. The model must support structured output (LangChain's
+`with_structured_output`); only the fake model in the tests has been tried here.
+
+Without `BENCHPILOT_LLM` the assistant is off: the dashboard says how to turn it on,
+and you can still write a draft by hand and have it checked. The routes:
+
+| Route | What it does |
+|---|---|
+| `GET /api/assistant` | whether a model is set up, and which |
+| `POST /api/assistant/drafts` | `{"text": "..."}`: the model drafts a plan; the answer has the draft, its errors and warnings, and both files it would save |
+| `POST /api/assistant/check` | `{"draft": {...}}`: check a draft you wrote or edited (no model needed) |
+| `POST /api/assistant/drafts/{id}/approve` | `{"approve": true}`: save the two files; refused if the draft has errors or the files exist; never starts a run |
 
 ### The run report (milestone 6)
 
@@ -672,6 +731,14 @@ benchpilot/
                              category), built only from its log lines, so an old run's log rebuilds it
       app.py                 the FastAPI routes and the WebSocket that pushes every change
       serve.py               `python -m benchpilot serve` (also serves the dashboard)
+      assistant_routes.py    milestone 10: the plan assistant's routes; keeps drafts in memory and
+                             saves an approved one's two files (never overwrites, never starts a run)
+    assistant/               milestone 10: the plan assistant
+      catalog.py             the labware and pipettes a draft may use, with well sizes and volumes
+      draft.py               the draft's shape (pydantic), the checker (labware, slots, wells,
+                             volumes, tips, reader noise), and the plan and protocol it would save
+      model.py               the LangChain part: the instructions, structured output into the
+                             draft's shape, and BENCHPILOT_LLM (provider:model) to pick a model
     drivers/
       __init__.py            exports the driver classes. `make_drivers()` builds the machines for a
                              normal run (simulator-backed OT-2, MuJoCo arm, mock reader);
@@ -752,6 +819,10 @@ benchpilot/
                              abort while the MuJoCo arm is mid-swing
     test_dashboard.py        milestone 9: the API serves the built dashboard; the dashboard's
                              recorded test messages still match what the API sends
+    test_assistant.py        milestone 10 (with a fake model): the 500 uL draft is rejected with a
+                             clear error; approving only saves; the pasted text stays data; every
+                             check of the validator; the catalog matches Opentrons; an approved
+                             plan runs DONE with Opentrons' simulator (run by the test, not the assistant)
     test_mujoco_arm.py       milestone 5: the whole plan runs DONE on the MuJoCo arm with both sims
                              agreeing on the plate; each fault as physics; the zone lock (arm and
                              OT-2 can't both hold it, every move takes it, the monitor catches a
@@ -765,8 +836,8 @@ benchpilot/
                              to prove physics works, and runs `opentrons_simulate --help`
     check_report_tests.py    milestone 6: plants 8 bugs in report.py one at a time (in a temporary
                              copy) and checks that tests/test_report.py catches every one
-    record_dashboard_fixtures.py   milestone 9: records what the API pushes during two runs, for the
-                             dashboard's tests (dashboard/tests/fixtures/)
+    record_dashboard_fixtures.py   milestone 9: records what the API pushes during two runs, and two
+                             answers of the plan checker, for the dashboard's tests (dashboard/tests/fixtures/)
 
   dashboard/                 milestone 9: the web page (React + TypeScript, built with Vite); dist/
                              is the built page the API serves. Its own README.md explains every file.

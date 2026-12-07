@@ -117,3 +117,20 @@ test("every event in a real run has a readable line", () => {
     }
   }
 });
+
+test("plan assistant: a draft with an impossible volume shows the error and can't be approved", () => {
+  const bad = fixture("draft_too_much.json");
+  assert.equal(bad.ok, false);
+  const html = d.renderDraft(bad);
+  assert.match(html, /data-testid="draft-errors"/);
+  assert.match(html, /impossible volume: 500 uL into each well, but a well of corning_96_wellplate_360ul_flat holds at most 360 uL/);
+  assert.equal(d.canApprove(bad, true, false), false);
+
+  const good = fixture("draft_ok.json");
+  assert.match(d.renderDraft(good), /no errors/);
+  assert.doesNotMatch(d.renderDraft(good), /draft-errors/);
+  assert.equal(d.canApprove(good, false, false), false); // not ticked yet
+  assert.equal(d.canApprove(good, true, false), true);
+  assert.equal(d.canApprove(good, true, true), false); // already saved
+  assert.equal(d.canApprove({ ...good, approved: { plan: "x" } }, true, false), false);
+});

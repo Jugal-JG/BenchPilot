@@ -153,3 +153,9 @@ export function describeEvent(e: RunEvent): string {
       return e.event;
   }
 }
+
+/** The approve button works only for a draft with no errors that hasn't been saved,
+ *  once the person has ticked that they read it. */
+export function canApprove(result: { ok: boolean; approved: unknown } | null, ticked: boolean, saved: boolean): boolean {
+  return !!result && result.ok && !result.approved && !saved && ticked;
+}

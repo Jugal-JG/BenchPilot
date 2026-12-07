@@ -104,3 +104,9 @@ tr.current td { background: var(--busy-bg); }
 .events { list-style: none; padding: 0; margin: 0; max-height: 260px; overflow: auto; font-size: 0.82rem; }
 .events li { padding: 2px 0; border-bottom: 1px dashed var(--border); }
 footer { margin-top: 18px; }
+textarea { width: 100%; font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; margin: 6px 0; resize: vertical; }
+textarea.mono, pre { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.78rem; }
+pre { background: var(--bg); padding: 8px; border-radius: 6px; overflow: auto; max-height: 260px; }
+.draft { border-top: 1px solid var(--border); margin-top: 10px; padding-top: 8px; }
+.issues { padding-left: 1.2em; font-size: 0.85rem; }
+.approve { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }

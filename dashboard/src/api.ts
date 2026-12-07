@@ -1,6 +1,8 @@
 // Calls to the BenchPilot API on this computer (same address the page came from).
 
-import type { FaultMenu, Health, HistoryEntry, PlanInfo, RunOptions, RunView } from "./types.ts";
+import type {
+  Approved, AssistantStatus, DraftView, FaultMenu, Health, HistoryEntry, PlanInfo, RunOptions, RunView,
+} from "./types.ts";
 
 export class ApiError extends Error {
   status: number;
@@ -43,6 +45,11 @@ export const api = {
   run: (runId: string) => call<RunView>("GET", `/api/runs/${encodeURIComponent(runId)}`),
   start: (opts: RunOptions) => call<RunView>("POST", "/api/runs", opts),
   abort: () => call<{ accepted: boolean }>("POST", "/api/runs/current/abort"),
+  assistant: () => call<AssistantStatus>("GET", "/api/assistant"),
+  draft: (text: string) => call<DraftView>("POST", "/api/assistant/drafts", { text }),
+  checkDraft: (draft: unknown) => call<DraftView>("POST", "/api/assistant/check", { draft }),
+  approve: (draftId: string) =>
+    call<Approved>("POST", `/api/assistant/drafts/${encodeURIComponent(draftId)}/approve`, { approve: true }),
 };
 
 export function socketUrl(): string {

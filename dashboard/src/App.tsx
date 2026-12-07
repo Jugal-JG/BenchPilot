@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "./api.ts";
+import { AssistantPanel } from "./components/AssistantPanel.tsx";
 import { HistoryPanel } from "./components/HistoryPanel.tsx";
 import { LaunchPanel } from "./components/LaunchPanel.tsx";
 import { RunPanel } from "./components/RunPanel.tsx";
@@ -19,11 +20,15 @@ export function App() {
     api.history().then(setHistory).catch(() => undefined);
   }, []);
 
-  useEffect(() => {
+  const refreshPlans = useCallback(() => {
     api.plans().then(setPlans).catch((e: Error) => setError(`Can't read the plans: ${e.message}`));
+  }, []);
+
+  useEffect(() => {
+    refreshPlans();
     api.faults().then(setMenu).catch(() => undefined);
     refreshHistory();
-  }, [refreshHistory]);
+  }, [refreshHistory, refreshPlans]);
 
   // A run that just finished goes to the top of the history.
   const finishedId = live.run?.finished ? live.run.run_id : null;
@@ -84,6 +89,7 @@ export function App() {
       <main>
         <div className="col-left">
           <LaunchPanel plans={plans} menu={menu} busy={live.busy} onLaunch={launch} />
+          <AssistantPanel onSaved={refreshPlans} />
           <HistoryPanel history={history} selected={past?.run_id ?? live.run?.run_id ?? null}
                         onOpen={open} onRefresh={refreshHistory} />
         </div>

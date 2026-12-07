@@ -13,3 +13,7 @@ pytest>=8
 fastapi==0.165.2
 uvicorn[standard]==0.55.0
 httpx2==2.18.0
+# the plan assistant (milestone 10): LangChain's core types and structured output.
+# Drafting with a real model also needs `langchain` and one provider package;
+# see "The plan assistant" in the README. The tests use a fake model.
+langchain-core==1.8.5

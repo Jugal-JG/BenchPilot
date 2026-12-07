@@ -127,3 +127,47 @@ export type ServerMessage =
   | { type: "hello"; mode: string; busy: boolean; run: RunView | null; simulated: true }
   | { type: "event"; event: RunEvent | null; run: RunView }
   | { type: "run_finished"; run: RunView | null };
+
+export interface AssistantStatus {
+  available: boolean;
+  model: string;
+  reason: string;
+  env_var: string;
+}
+
+export interface DraftIssue {
+  level: "error" | "warning";
+  where: string;
+  message: string;
+}
+
+export interface DraftPlan {
+  name: string;
+  description: string;
+  labware: { slot: number; load_name: string; label: string }[];
+  pipette: string;
+  mount: string;
+  transfers: { source_slot: number; source_well: string; dest_wells: string[]; volume_ul: number; new_tip: string }[];
+  read: { wavelength_nm: number; tolerance_pct: number } | null;
+  assumptions: string[];
+}
+
+export interface DraftView {
+  draft_id: string;
+  source: "model" | "edited";
+  draft: DraftPlan;
+  issues: DraftIssue[];
+  ok: boolean;
+  approved: { plan: string; plan_file: string; protocol_file: string } | null;
+  files?: { plan: string; protocol: string };
+  plan_yaml?: string;
+  protocol?: string;
+}
+
+export interface Approved {
+  plan: string;
+  plan_file: string;
+  protocol_file: string;
+  started: false;
+  note: string;
+}

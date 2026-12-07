@@ -219,6 +219,12 @@ class FakeOT2(FakeDriver):
         return result
 
 
+#: The simulated reader's noise and the default tracer dye strength (also used by the
+#: plan assistant to tell whether a volume check is meaningful for a small volume).
+READER_NOISE_SD_ABS = 0.002
+DEFAULT_DYE_ABS_PER_CM = 1.0
+
+
 def measure_plate(plate: W.PlateState, params: dict[str, Any], seed: str) -> dict[str, Any]:
     """The mock plate reader's physics, in four lines of arithmetic.
 
@@ -230,8 +236,8 @@ def measure_plate(plate: W.PlateState, params: dict[str, Any], seed: str) -> dic
     """
     wells = W.WELLS_96 if params.get("wells", "all") == "all" else list(params["wells"])
     blank = float(params.get("blank_abs", 0.045))  # plastic + plain water
-    dye = float(params.get("dye_abs_per_cm", 1.0))  # absorbance of 1 cm of the dyed water
-    noise_sd = float(params.get("noise_sd_abs", 0.002))
+    dye = float(params.get("dye_abs_per_cm", DEFAULT_DYE_ABS_PER_CM))  # absorbance of 1 cm of the dyed water
+    noise_sd = float(params.get("noise_sd_abs", READER_NOISE_SD_ABS))
     expected = params.get("expected_volume_ul")
     tol_pct = float(params.get("tolerance_pct", 5))
     area = plate.well_area_mm2

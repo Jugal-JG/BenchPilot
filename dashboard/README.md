@@ -1,9 +1,10 @@
-# BenchPilot dashboard (milestone 9)
+# BenchPilot dashboard (milestones 9 and 10)
 
 A web page for BenchPilot on your own computer: the plans, a launch control (with
 faults to inject on purpose), the run as it happens (the current step, each step's
 outcome, each machine's status, and the failure category the moment a run stops),
-and the run history from the log files. Updates arrive over a WebSocket from the
+the run history from the log files, and the plan assistant (milestone 10: paste a
+protocol, read the checked draft, approve it to save the plan; it never starts a run). Updates arrive over a WebSocket from the
 API, so nothing polls. **Simulation only: every number on the page is a simulation number.**
 
 It is React + TypeScript, built with Vite. The built page (`dist/`) is committed, so
@@ -45,7 +46,8 @@ an injected `drop_plate`), recorded in `tests/fixtures/` by
 `python scripts/record_dashboard_fixtures.py`, through the same code the page uses, and
 renders the run panel to HTML. It checks that steps go running → ok as updates
 arrive, that `PLATE_DROPPED` shows the moment the run stops, that the fault picker
-follows the API's rules, and that a late update never moves a finished run back.
+follows the API's rules, and that a late update never moves a finished run back, and that a draft with an
+impossible volume (recorded from the API's checker) shows its error and can't be approved.
 The Python test `tests/test_dashboard.py` checks the API serves the built page and
 that the recorded fixtures still match what the API sends.
 
@@ -61,6 +63,7 @@ dashboard/
       LaunchPanel.tsx     plan, arm, OT-2, faults, step timeout, Launch
       RunPanel.tsx        state, failure category, steps, machines, QC, events, Abort
       HistoryPanel.tsx    past runs from the log files; click one to open it
+      AssistantPanel.tsx  milestone 10: paste a protocol, the checked draft, edit, approve and save
     logic.ts              no React: fault rules, the live-update reducer, formatting
     api.ts                calls to /api, and the WebSocket address
     useLive.ts            the WebSocket (reconnects by itself)
@@ -69,6 +72,6 @@ dashboard/
   tests/
     dashboard.test.mjs    the tests (node --test)
     render.tsx            renders the panels to HTML for the tests
-    fixtures/             messages recorded from the real API
+    fixtures/             messages recorded from the real API, and two answers of its plan checker
   dist/                   the built page (committed; `npm run build` remakes it)
 ```

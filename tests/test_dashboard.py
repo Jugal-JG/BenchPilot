@@ -13,6 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from benchpilot.api.app import create_app
+from benchpilot.api.assistant_routes import make_assistant
 from benchpilot.api.runner import PlainBackend, RunManager
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -59,3 +60,14 @@ def test_dashboard_fixtures_match_what_the_api_sends(tmp_path):
     assert json.loads((FIXTURES / "faults.json").read_text()) == client.get("/api/faults").json()
     assert {p["id"] for p in json.loads((FIXTURES / "plans.json").read_text())} <= {
         p["id"] for p in client.get("/api/plans").json()}
+
+
+def test_assistant_fixtures_match_the_checker(tmp_path):
+    """The dashboard's draft fixtures are what POST /api/assistant/check answers today."""
+    manager = RunManager(PlainBackend(), root=ROOT, runs_dir=tmp_path)
+    client = TestClient(create_app(manager, assistant=make_assistant(manager)))
+    for name in ("draft_ok.json", "draft_too_much.json"):
+        recorded = json.loads((FIXTURES / name).read_text())
+        fresh = client.post("/api/assistant/check", json={"draft": recorded["draft"]}).json()
+        assert set(fresh) == set(recorded), name
+        assert fresh["ok"] == recorded["ok"] and fresh["issues"] == recorded["issues"], name
