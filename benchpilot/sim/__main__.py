@@ -5,6 +5,8 @@
   python -m benchpilot.sim run --headless --snapshots runs/sim
                                                ...and save a picture at every stop
   python -m benchpilot.sim view                the same cycle in the MuJoCo viewer window
+  python -m benchpilot.sim view --plate-friction 0.03
+                                               a slippery plate: watch the grip check stop the arm
   python -m benchpilot.sim xml out.xml         save the assembled bench as one MJCF file
 """
 
@@ -29,6 +31,8 @@ def _print_report(rep) -> None:
     print(f"  arm touched the bench: {_hits(rep.arm_hits)}")
     grip = ", ".join(f"{k} {v:.2f} mm" for k, v in rep.grip_overlap_mm.items())
     print(f"  jaws pressed into the plate when gripping (at most 0.5 mm is fine): {grip}")
+    slip = ", ".join(f"from {k} {v:.2f} mm" for k, v in rep.grip_slip_mm.items())
+    print(f"  plate moved in the jaws while carried by friction (3 mm stops the arm): {slip}")
     if rep.clearance_checked:
         print(f"  deepest any arm part went into a bench part, drawn-only parts included: {_hits(rep.clearance_mm)}")
     print(f"  carried plate touched the bench: {_hits(rep.plate_hits)}")
@@ -51,7 +55,10 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--snapshots", metavar="DIR", help="save a PNG at each stop into DIR")
     r.add_argument("--clearance", action="store_true",
                    help="every physics step, measure how deep any arm part goes into any bench part (~20 s)")
-    sub.add_parser("view", help="run the plate cycle in the MuJoCo viewer")
+    v = sub.add_parser("view", help="run the plate cycle in the MuJoCo viewer")
+    for p_ in (r, v):
+        p_.add_argument("--plate-friction", type=float, metavar="MU",
+                        help="the plate's friction (default 0.8); below about 0.06 the jaws can't hold it")
     x = sub.add_parser("xml", help="write the assembled bench model to an MJCF file")
     x.add_argument("path")
     a = ap.parse_args(argv)
@@ -72,7 +79,7 @@ def main(argv: list[str] | None = None) -> int:
         for loc, poses in out["locations"].items():
             gr = poses["grip"]
             print(f"  {loc:<11} grip: fixed jaw {gr['fixed_jaw_clearance_mm']:.2f} mm from the plate, moving jaw "
-                  f"told to squeeze {gr['moving_jaw_squeeze_mm']:.2f} mm past touching")
+                  f"aimed {gr['moving_jaw_squeeze_mm']:.2f} mm past touching (its force limit stops it on the plate)")
         return 0
 
     if a.cmd == "xml":
@@ -93,7 +100,7 @@ def main(argv: list[str] | None = None) -> int:
 
             out_dir = Path(a.snapshots)
             out_dir.mkdir(parents=True, exist_ok=True)
-            bench = Bench(check_clearance=a.clearance)
+            bench = Bench(check_clearance=a.clearance, plate_friction=a.plate_friction)
             renderer = mujoco.Renderer(bench.m, 720, 960)
             count = [0]
 
@@ -105,7 +112,7 @@ def main(argv: list[str] | None = None) -> int:
                     write_png(path, renderer.render())
                 print(f"  snapshot: {out_dir / f'{count[0]}_{label}_*.png'}  (plate at {bench.plate_location()})")
         else:
-            bench = Bench(check_clearance=a.clearance)
+            bench = Bench(check_clearance=a.clearance, plate_friction=a.plate_friction)
         try:
             rep = bench.run_cycle(on_stop)
         except BenchError as e:
@@ -117,7 +124,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "view":
         import mujoco.viewer
 
-        bench = Bench(realtime=True)
+        bench = Bench(realtime=True, plate_friction=a.plate_friction)
         with mujoco.viewer.launch_passive(bench.m, bench.d) as viewer:
             bench.on_step = viewer.sync
             try:
@@ -125,6 +132,10 @@ def main(argv: list[str] | None = None) -> int:
                 _print_report(rep)
             except BenchError as e:
                 print(f"BENCH ERROR: {e}")
+                print("Close the viewer window to exit.")
+                while viewer.is_running():
+                    bench.freeze()
+                    bench._run(0.05)
                 return 1
             print("Close the viewer window to exit.")
             while viewer.is_running():

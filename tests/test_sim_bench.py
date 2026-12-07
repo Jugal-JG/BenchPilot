@@ -117,7 +117,7 @@ def test_taught_poses_still_fit_the_layout():
 
 def test_every_arm_path_is_clear_of_the_bench_and_itself():
     kin = K.ArmKinematics()
-    assert K.check_paths(kin, K.load_poses(), samples=31) == 18  # 6 moves per place x 3 places
+    assert K.check_paths(kin, K.load_poses(), samples=31) == 24  # 8 moves per place x 3 places
 
 
 # --- the cycle ------------------------------------------------------------------------------------
@@ -168,19 +168,23 @@ def test_no_part_of_the_arm_enters_any_bench_part_during_a_cycle(cycle):
 
 
 def test_jaws_touch_the_plate_without_sinking_in_when_gripping(cycle):
-    """In the physics, right after the jaws close at each place and before the weld goes on:
-    the jaws touch the plate (some overlap: they press) but no arm part is more than 0.5 mm in.
-    Would have caught bug 1 (3.7 mm)."""
+    """In the physics, right after the jaws close at each place (the gripper's force limit stops
+    them on the plate): the jaws touch the plate (some overlap: they press) but no arm part is
+    more than 0.5 mm in. Would have caught bug 1 (3.7 mm)."""
     _bench, report, _ = cycle
     assert set(report.grip_overlap_mm) == {W.HOTEL, W.OT2_SLOT_1, W.READER_TRAY}
     for place, mm in report.grip_overlap_mm.items():
         assert 0.0 < mm <= MAX_OVERLAP_MM, (place, mm)
     assert report.plate_overlap_mm <= MAX_OVERLAP_MM  # at any time, carrying included
+    # milestone 12: held by friction, the plate barely moves in the jaws (slip limit 3 mm)
+    assert set(report.grip_slip_mm) == {W.HOTEL, W.OT2_SLOT_1, W.READER_TRAY}
+    assert all(v < 1.0 for v in report.grip_slip_mm.values()), report.grip_slip_mm
 
 
 def test_taught_grip_touches_without_sinking_in_with_the_plate_exactly_in_its_nest():
-    """The same check without physics: arm at each taught grasp pose, jaws at the taught grip,
-    plate exactly in its nest."""
+    """The same check without physics: arm at each taught grasp pose, jaws closed to where they
+    first touch the plate, plate exactly in its nest. (Milestone 12: the taught grip aims 1.5 mm
+    further; in the physics the gripper's force limit stops the jaw on the plate.)"""
     from benchpilot.sim.clearance import overlaps
 
     kin = K.ArmKinematics()
@@ -188,11 +192,12 @@ def test_taught_grip_touches_without_sinking_in_with_the_plate_exactly_in_its_ne
     arm = kin.moving_jaw_geoms + kin.fixed_side_geoms
     for name, nest in L.nests().items():
         loc = poses["locations"][name]
-        kin.pose_with_plate(loc["grasp"]["q"], loc["grip"]["q"], nest)
+        assert loc["grip"]["q"] < loc["grip"]["touch_q"]  # the command squeezes past touching
+        kin.pose_with_plate(loc["grasp"]["q"], loc["grip"]["touch_q"], nest)
         hits = overlaps(kin.m, kin.d, arm, [kin.plate_geom])
         deepest = hits[0][0] * 1000 if hits else 0.0
         assert deepest <= MAX_OVERLAP_MM, (name, deepest)
-        assert kin.clearance_to_plate(kin.moving_jaw_geoms) < 0.0  # the moving jaw does reach the plate
+        assert abs(kin.clearance_to_plate(kin.moving_jaw_geoms)) < 0.0002  # the moving jaw just reaches the plate
         assert 0.0 < kin.clearance_to_plate(kin.fixed_side_geoms) < 0.001  # fixed jaw just outside it
         # and with the jaws open, the moving jaw is well clear (room to come down around the plate)
         kin.pose_with_plate(loc["grasp"]["q"], poses["gripper"]["open"], nest)
@@ -278,7 +283,7 @@ def test_plate_location_reads_floor_when_dropped():
 
 
 def test_grasp_check_refuses_an_empty_nest():
-    """The weld must never pick up a plate that is not between the jaws."""
+    """The grip must never start holding a plate that is not between the jaws."""
     import mujoco
 
     bench = Bench()
@@ -289,22 +294,22 @@ def test_grasp_check_refuses_an_empty_nest():
         bench.move_plate(W.HOTEL, W.OT2_SLOT_1)
     with pytest.raises(BenchError, match="grasp check failed"):
         bench.pick(W.HOTEL)  # go anyway: the check, not the location bookkeeping, must stop it
-    assert bench.d.eq_active[bench.carry] == 0
+    assert bench.holding is False
 
 
-def test_weld_switch_on_does_not_move_the_plate():
-    import mujoco
-
+def test_closing_the_jaws_does_not_shove_the_plate():
+    """Milestone 12: the jaws close on the plate where it sits; the moving jaw pushes it onto the
+    fixed pad (about the fixed jaw's 0.4 mm clearance) and no further."""
     bench = Bench()
     g = bench.poses["gripper"]
     bench.move_to(bench.pose(W.HOTEL, "tuck"), gripper=g["open"])
     bench.move_to(bench.pose(W.HOTEL, "above"))
+    bench.move_to(bench.pose(W.HOTEL, "beside"))
     bench.move_to(bench.pose(W.HOTEL, "grasp"))
-    bench.set_gripper(bench.grip(W.HOTEL))
     before = bench.d.xpos[bench.plate_body].copy()
-    bench.weld_on()
-    bench._run(0.2)
-    assert np.linalg.norm(bench.d.xpos[bench.plate_body] - before) < 0.0005
+    bench.set_gripper(bench.grip(W.HOTEL))
+    bench._settle_gripper()
+    assert np.linalg.norm(bench.d.xpos[bench.plate_body] - before) < 0.001
     assert not math.isnan(float(bench.d.qpos[0]))
 
 

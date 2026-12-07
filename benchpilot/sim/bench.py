@@ -4,9 +4,11 @@ ALL NUMBERS HERE ARE SIMULATION NUMBERS. Times are simulated seconds; errors are
 measured inside the physics model, not on a real robot.
 
 How a move works (the same for every location):
-  tuck -> above -> grasp height -> close jaws -> grasp check -> weld on ->
+  tuck -> above -> beside -> grasp height -> close jaws -> grasp check -> (holding) ->
   above -> tuck -> (turn, arm folded in) -> tuck at the next place -> above ->
-  place -> weld off -> open jaws -> above -> tuck
+  place -> (let go) -> open jaws -> beside -> above -> tuck
+"Beside" (milestone 12) is the grasp pose with the fixed jaw 3 mm further out from the
+plate: the finger pads come down beside the plate, then slide in.
 "Tuck" is the arm folded in close to its base; every turn between places happens
 folded, which keeps the arm and the plate clear of the OT-2's walls.
 
@@ -18,11 +20,16 @@ Milestone 5 adds what the arm driver (benchpilot/drivers/mujoco_arm.py) needs:
   * tinting each well by the volume of liquid in it,
   * running at a chosen multiple of real time for the viewer (`speed`).
 
-"Weld carry": once the jaws are closed around the plate, a weld constraint locks
-the plate to the gripper. This is a simplification: real fingers hold a plate by
-friction, which is hard to simulate reliably. The grasp check (is the plate
-really between the jaws?) runs BEFORE the weld is switched on, so the weld can
-never pick up a plate that is not there.
+Milestone 12, friction grip: the plate is held only by the jaws' squeeze and
+friction, as a real gripper holds it (until milestone 11 a weld constraint locked it
+to the gripper). The jaws have finger pads and the gripper motor a force limit
+(scene.py). The grasp check now runs all through a carry:
+  * when the jaws close: is the plate really between them?
+  * every physics step while holding: has the plate moved in the jaws since they
+    closed on it? More than SLIP_TOL and the plate is slipping: the arm stops where
+    it is (a safe stop: no further motion), the plate is left to come to rest, and
+    the move fails with PLATE_SLIPPED, saying where the plate ended up.
+How far the plate creeps in the jaws on a good carry is kept in report.grip_slip_mm.
 
 Milestone 5 review fixes (what was wrong in the viewer):
   * The jaws now touch the plate instead of sinking 3.7 mm into it: the arm and
@@ -33,9 +40,9 @@ Milestone 5 review fixes (what was wrong in the viewer):
     into it (layout.py, scene.py). `check_clearance=True` measures, every physics step,
     how deep any part of the arm (drawn or collision shape) is inside any bench part,
     collidable or not (clearance.py), into report.clearance_mm.
-What is still simplified: the carry is a weld, not friction; the gripper's squeeze
-is whatever its position motor gives, not a measured grip force; the arm's own
-collision shapes are MuJoCo Menagerie's simple stand-ins for the drawn parts.
+What is still simplified: the squeeze is the motor's force limit, not a measured grip
+force; friction is MuJoCo's soft-contact model with one assumed coefficient; the arm's
+own collision shapes are MuJoCo Menagerie's simple stand-ins for the drawn parts.
 """
 
 from __future__ import annotations
@@ -70,6 +77,8 @@ LOCATION_TOL_XY = 0.015  # m: a plate this close to a nest centre counts as "in"
 LOCATION_TOL_Z = 0.004
 PENETRATION_REPORT = 0.0005  # m: overlaps smaller than this are ignored as contact noise
 DROP_FALL_S = 1.5  # simulated seconds to let a dropped plate come to rest
+GRIP_SETTLE_MAX_S = 0.6  # after closing, wait at most this long for the jaws to stop on the plate
+SLIP_TOL = 0.003  # m: the plate moving this far in the jaws since they closed counts as slipping
 
 # --- well tint [layout] -----------------------------------------------------------------
 TINT_FULL_UL = 150.0  # a well with this much liquid (or more) is drawn in the full dye colour
@@ -90,7 +99,7 @@ class BenchError(RuntimeError):
 
 class BenchAborted(RuntimeError):
     """Raised inside a move when `should_stop()` says stop (the driver's abort()).
-    The arm stays where it is; a carried plate stays welded to the gripper."""
+    The arm stays where it is, jaws still closed; a carried plate stays in them."""
 
 
 @dataclass
@@ -123,8 +132,10 @@ class CycleReport:
     zone_steps_inside: int = 0
     zone_violations: int = 0
     # deepest overlap (mm) between any part of the arm and the plate right after the jaws close,
-    # before the weld goes on, per place the plate was picked from
+    # per place the plate was picked from
     grip_overlap_mm: dict[str, float] = field(default_factory=dict)
+    # milestone 12: how far (mm) the plate moved in the jaws while held, per place it was picked from
+    grip_slip_mm: dict[str, float] = field(default_factory=dict)
     # only with Bench(check_clearance=True): deepest overlap (mm) of any arm part with each bench
     # part (collidable or drawn-only) over the whole run, and with the plate at any time
     clearance_mm: dict[str, float] = field(default_factory=dict)
@@ -148,14 +159,18 @@ class Bench:
                  realtime: bool = False, *, speed: float | None = None, start: str = "home",
                  should_stop: Callable[[], bool] | None = None,
                  zone_holder: Callable[[], str | None] | None = None, zone_owner: str = "arm",
-                 check_clearance: bool = False) -> None:
+                 check_clearance: bool = False, plate_friction: float | None = None) -> None:
         """realtime/speed: run at `speed` x real time (realtime=True means speed 1); otherwise
         as fast as the computer can. start: "home" (facing the OT-2, milestone 4) or "park".
         should_stop: checked every physics step; True raises BenchAborted.
         zone_holder: if given, every step checks whether the arm is inside the OT-2's working
         space and whether `zone_holder()` was `zone_owner` at that moment.
-        check_clearance: measure arm-vs-bench and arm-vs-plate overlaps every step (slower)."""
+        check_clearance: measure arm-vs-bench and arm-vs-plate overlaps every step (slower).
+        plate_friction: the plate's sliding friction, if not scene.PLATE_FRICTION (milestone 12:
+        set it low, a wet or oily plate, to watch the grip check catch the plate slipping)."""
         self.m = build_model()
+        if plate_friction is not None:
+            self.m.geom_friction[self.m.geom("plate_body").id][0] = plate_friction
         self.d = mujoco.MjData(self.m)
         self.poses = poses or load_poses()
         self.on_step = on_step
@@ -173,7 +188,9 @@ class Bench:
         self.qadr = [self.m.joint(j).qposadr[0] for j in ARM_JOINTS]
         self.vadr = [self.m.joint(j).dofadr[0] for j in ARM_JOINTS]
         self.gadr = self.m.joint(GRIPPER).qposadr[0]
-        self.carry = self.m.equality("carry").id
+        self.holding = False  # the jaws are closed on the plate (it moves with the gripper)
+        self._held_at: np.ndarray | None = None  # plate centre in the gripper's frame when the jaws closed
+        self._held_from = ""
         self.gripper_body = self.m.body("gripper").id
         self.plate_body = self.m.body("plate").id
         self.tray_body = self.m.body("reader_tray").id
@@ -210,7 +227,7 @@ class Bench:
         g = self.poses["gripper"]["open"]
         self.d.qpos[self.gadr] = g
         self.d.ctrl[self.grip_act] = g
-        self.d.eq_active[self.carry] = 0
+        self.holding, self._held_at = False, None
         mujoco.mj_forward(self.m, self.d)
         self.report = CycleReport(clearance_checked=self.check_clearance)
         if self.check_clearance:
@@ -223,6 +240,8 @@ class Bench:
                 self.freeze()
                 raise BenchAborted("stopped mid-move")
             mujoco.mj_step(self.m, self.d)
+            if self.holding:
+                self._watch_grip()
             self._watch_contacts()
             if self.check_clearance:
                 self._watch_clearance()
@@ -246,16 +265,18 @@ class Bench:
             self._pace = (now, self.d.time)
 
     def freeze(self) -> None:
-        """Hold the arm where it is now (motors told to stay put)."""
+        """Hold the arm where it is now (motors told to stay put). Jaws closed on a plate keep
+        squeezing it (milestone 12: told to stay where they are, they would let go of the plate)."""
         self.d.ctrl[self.arm_act] = self.d.qpos[self.qadr]
-        self.d.ctrl[self.grip_act] = self.d.qpos[self.gadr]
+        if not self.holding:
+            self.d.ctrl[self.grip_act] = self.d.qpos[self.gadr]
 
     def arm_in_zone(self, data: mujoco.MjData | None = None) -> bool:
         """Is any part of the arm, or a plate it is carrying, inside the OT-2's working space?
         Each collision shape's bounding box is tested, so this errs on the side of "inside"."""
         d = self.d if data is None else data
         g = self.arm_geoms
-        if data is None and d.eq_active[self.carry]:
+        if data is None and self.holding:
             g = self.arm_and_plate_geoms
         box = self.m.geom_aabb[g]
         rot = d.geom_xmat[g].reshape(-1, 3, 3)
@@ -280,9 +301,10 @@ class Bench:
     def move_path(self, src: str, dst: str) -> list:
         """The joint poses a move_plate src -> dst goes through (the arm driver parks after slot 1)."""
         path = [self.d.qpos[self.qadr].copy()]
-        for loc in (src, dst):
-            path += [self.pose(loc, "tuck"), self.pose(loc, "above"), self.pose(loc, "grasp"),
-                     self.pose(loc, "above"), self.pose(loc, "tuck")]
+        path += [self.pose(src, "tuck"), self.pose(src, "above"), self.pose(src, "beside"),
+                 self.pose(src, "grasp"), self.pose(src, "above"), self.pose(src, "tuck")]
+        path += [self.pose(dst, "tuck"), self.pose(dst, "above"), self.pose(dst, "grasp"),
+                 self.pose(dst, "beside"), self.pose(dst, "above"), self.pose(dst, "tuck")]
         if dst == W.OT2_SLOT_1:
             path.append(self.pose(PARK_LOCATION, "tuck"))
         return path
@@ -308,7 +330,7 @@ class Bench:
     def _watch_contacts(self) -> None:
         """Record any overlap between the arm and the bench, and between a carried plate and the bench."""
         m, d = self.m, self.d
-        carrying = bool(d.eq_active[self.carry])
+        carrying = self.holding
         for i in range(d.ncon):
             c = d.contact[i]
             if c.dist > -PENETRATION_REPORT:
@@ -357,6 +379,13 @@ class Bench:
     def set_gripper(self, angle: float, duration: float = GRIP_S) -> None:
         self.move_to(self.d.ctrl[self.arm_act].copy(), gripper=angle, duration=duration)
 
+    def _settle_gripper(self) -> None:
+        gv = self.m.joint(GRIPPER).dofadr[0]
+        for _ in range(round(GRIP_SETTLE_MAX_S / self.dt)):
+            self._run(self.dt)
+            if abs(self.d.qvel[gv]) < 0.005:
+                return
+
     def set_tray(self, closed: bool) -> None:
         """Slide the reader tray in (closed) or out (open), smoothly, like a motorised tray."""
         a = float(self.d.ctrl[self.tray_act])
@@ -381,26 +410,48 @@ class Bench:
                              f"sideways and {off[2] * 1000:.1f} mm up/down from the jaws (simulation numbers)",
                              code="GRASP_FAILED")
 
-    def weld_on(self) -> None:
-        """Lock the plate to the gripper exactly where it is now (no jump)."""
-        d, m = self.d, self.m
-        p1, p2 = d.xpos[self.gripper_body], d.xpos[self.plate_body]
-        q1, q2 = d.xquat[self.gripper_body], d.xquat[self.plate_body]
-        q1_inv = np.zeros(4)
-        mujoco.mju_negQuat(q1_inv, q1)
-        rel_pos = np.zeros(3)
-        mujoco.mju_rotVecQuat(rel_pos, p2 - p1, q1_inv)
-        rel_quat = np.zeros(4)
-        mujoco.mju_mulQuat(rel_quat, q1_inv, q2)
-        # weld data layout: anchor (3), relative position (3), relative quaternion (4), torque scale (1)
-        m.eq_data[self.carry, 0:3] = 0
-        m.eq_data[self.carry, 3:6] = rel_pos
-        m.eq_data[self.carry, 6:10] = rel_quat
-        m.eq_data[self.carry, 10] = 1
-        d.eq_active[self.carry] = 1
+    def plate_in_gripper_frame(self) -> np.ndarray:
+        """The plate's centre in the gripper's own frame (m)."""
+        d = self.d
+        rot = d.xmat[self.gripper_body].reshape(3, 3)
+        return rot.T @ (d.xpos[self.plate_body] - d.xpos[self.gripper_body])
 
-    def weld_off(self) -> None:
-        self.d.eq_active[self.carry] = 0
+    def hold(self, place: str = "") -> None:
+        """The jaws are closed on the plate: from now on it should move with the gripper.
+        Remember where it sits in the jaws, to tell if it slips."""
+        self.holding, self._held_at, self._held_from = True, self.plate_in_gripper_frame(), place
+        self.report.grip_slip_mm.setdefault(place, 0.0)
+
+    def let_go(self) -> None:
+        """Stop holding (the jaws are about to open, or the plate is gone)."""
+        self.holding, self._held_at = False, None
+
+    def grip_slip(self) -> float:
+        """How far (m) the plate has moved in the jaws since they closed on it."""
+        if self._held_at is None:
+            return 0.0
+        return float(np.linalg.norm(self.plate_in_gripper_frame() - self._held_at))
+
+    def _watch_grip(self) -> None:
+        """The grasp check during a carry (every physics step): still where the jaws closed on it?"""
+        slip = self.grip_slip()
+        r = self.report
+        r.grip_slip_mm[self._held_from] = max(r.grip_slip_mm.get(self._held_from, 0.0), round(slip * 1000, 3))
+        if slip > SLIP_TOL:
+            self._slipped(slip)
+
+    def _slipped(self, slip: float) -> None:
+        """Safe stop: the arm holds still where it is, the plate is left to come to rest, then the move fails."""
+        self.freeze()  # jaws keep squeezing: if part of the plate is still between them, don't let it go
+        self.let_go()
+        for _ in range(round(DROP_FALL_S / self.dt)):
+            mujoco.mj_step(self.m, self.d)
+            if self.on_step:
+                self.on_step()
+        where = self.plate_location()
+        raise BenchError(f"grasp check failed while carrying: the plate slipped {slip * 1000:.1f} mm in the jaws "
+                         f"(limit {SLIP_TOL * 1000:.0f} mm); the arm stopped where it was and the plate came to "
+                         f"rest at: {where} (simulation numbers)", code="PLATE_SLIPPED")
 
     # --- where is the plate? ----------------------------------------------------------------
 
@@ -414,7 +465,7 @@ class Bench:
 
     def plate_location(self) -> str:
         """The plate's location by the orchestrator's names (world.py), read from the physics."""
-        if self.d.eq_active[self.carry]:
+        if self.holding:
             return W.GRIPPER
         p = self.d.xpos[self.plate_body]
         for name in self.nests:
@@ -450,12 +501,14 @@ class Bench:
         g = self.poses["gripper"]
         self.move_to(self.pose(src, "tuck"), gripper=g["open"])
         self.move_to(self.pose(src, "above"), gripper=g["open"])
-        self.move_to(self.pose(src, "grasp"), duration=FINE_S)
+        self.move_to(self.pose(src, "beside"), duration=FINE_S)
+        self.move_to(self.pose(src, "grasp"), duration=GRIP_S)
         self.set_gripper(self.grip(src))
+        self._settle_gripper()  # the moving jaw pushes the plate onto the fixed pad, then stops on it
         self.report.grip_overlap_mm[src] = round(self.arm_plate_overlap() * 1000, 3)
         self.grasp_check()
-        self.weld_on()
-        self.move_to(self.pose(src, "above"), duration=FINE_S)
+        self.hold(src)
+        self.move_to(self.pose(src, "above"), duration=FINE_S)  # a slip on the way up stops it here
         if self.plate_location() != W.GRIPPER:
             raise BenchError("plate did not come up with the gripper", code="GRASP_FAILED")
         self.move_to(self.pose(src, "tuck"))
@@ -466,11 +519,12 @@ class Bench:
         self.move_to(self.pose(dst, "above"))
         self._landing = True
         self.move_to(self.pose(dst, "grasp"), duration=FINE_S)
-        self.weld_off()
+        self.let_go()
         self._landing = False
         self.set_gripper(g["open"])
         self._run(0.5)  # let the plate settle into the clips
         result = self.placement(dst)
+        self.move_to(self.pose(dst, "beside"), duration=GRIP_S)
         self.move_to(self.pose(dst, "above"), duration=FINE_S)
         self.move_to(self.pose(dst, "tuck"))
         where = self.plate_location()
@@ -504,10 +558,9 @@ class Bench:
         self.move_to(q0 + fraction * (q1 - q0), duration=CARRY_TURN_S * fraction)
 
     def drop(self) -> str:
-        """Let go of a carried plate (weld off, jaws snap open), let it fall and settle;
-        return where it ended up. The jaws must open: they touch the plate, and friction
-        alone could otherwise hold it."""
-        self.weld_off()
+        """Let go of a carried plate (jaws snap open), let it fall and settle;
+        return where it ended up."""
+        self.let_go()
         self.d.ctrl[self.grip_act] = self.poses["gripper"]["open"]
         self._run(DROP_FALL_S)
         return self.plate_location()

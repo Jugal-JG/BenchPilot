@@ -7,7 +7,7 @@ does not change:
                        orchestrator about where the plate is
   status()             IDLE / BUSY / ..., and whether the gripper holds the plate
   execute(cmd, t)      "move_plate" (source -> destination) or "home" (park the arm)
-  abort()              stop mid-move: the arm freezes where it is; a carried plate stays in the gripper
+  abort()              stop mid-move: the arm freezes where it is, jaws closed; a carried plate stays in them
 
 plus the optional validate(): a preflight check that every move names places
 the arm has taught poses for.
@@ -22,8 +22,10 @@ Checks on every move, before anything moves:
     first takes the OT-2 zone. If the OT-2 holds it (its protocol is running) the move
     is refused. The arm gives the zone back only once the physics shows no part of
     it (or of a plate it carries) inside the OT-2.
-During the move: the grasp check (is the plate really between the jaws?) before the
-plate is locked to the gripper. After it: is the plate where the move should leave it?
+During the move: the grasp check (is the plate really between the jaws?) when they
+close, and (milestone 12, friction grip) every physics step of the carry: a plate that
+slips in the jaws stops the arm where it is and fails the move with PLATE_SLIPPED.
+After it: is the plate where the move should leave it?
 
 Faults from milestone 2 happen in the physics: drop_plate lets go of the plate
 mid-carry and it falls; hang freezes the arm mid-carry, plate in hand, until abort();
@@ -118,7 +120,7 @@ class MujocoArm(Driver):
     @property
     def holding_plate(self) -> bool:
         b = self.bench
-        return bool(b is not None and b.d.eq_active[b.carry])
+        return bool(b is not None and b.holding)
 
     def validate(self, cmd: Command) -> Result:
         """Preflight dry run: every place named must be one the arm has taught poses for."""
@@ -223,7 +225,7 @@ class MujocoArm(Driver):
 
         t0 = b.d.time
         hits_before = (dict(b.report.arm_hits), dict(b.report.plate_hits))
-        b.pick(src)  # the grasp check runs inside, before the plate is locked to the gripper
+        b.pick(src)  # the grasp check runs inside: when the jaws close, and while the plate is held
         self._sync_world()  # the plate is now in the gripper
         if fault in (FaultKind.HANG, FaultKind.DROP_PLATE, FaultKind.DISCONNECT):
             b.carry_partway(src, dst, 0.5)

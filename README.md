@@ -30,8 +30,12 @@ is a numbered position on the OT-2's work surface.
 - [x] **Milestone 9**: dashboard in the browser (React + TypeScript): launch with faults, live steps and machines over a WebSocket, failure category, run history. See [dashboard/README.md](dashboard/README.md)
 - [x] **Milestone 10**: plan assistant (LangChain): pasted protocol text becomes a draft plan; a checker rejects impossible labware, slots and volumes; a person approves before anything is saved, and it never starts a run
 - [x] **Milestone 11**: CI on every push (GitHub Actions: unit, headless sim, dashboard and ROS 2 tests); a driver template with contract tests every driver passes; a mock centrifuge built from it, with a spin step in `plans/water_spin_run.yaml`
+- [x] **Milestone 12**: friction grip: the plate is held only by friction between two finger pads (no weld); with too little friction it slips, the grasp check catches it every physics step and the run goes to a safe stop. See "The friction grip (milestone 12)"
 
 ## How to run it (Windows, Command Prompt)
+
+To set up milestones 8 to 12 on your laptop (Ubuntu in WSL, or Windows), see
+[docs/RUN_ON_YOUR_COMPUTER.md](docs/RUN_ON_YOUR_COMPUTER.md).
 
 All commands are run from this folder (`benchpilot\`), in Command Prompt
 (for example VS Code's terminal set to "Command Prompt").
@@ -67,18 +71,21 @@ python -m benchpilot.sim run --headless
 python -m benchpilot.sim run --headless --clearance
 :: the same, in a 3D window, at real speed (~45 s)
 python -m benchpilot.sim view
+:: milestone 12: a slippery plate (friction 0.03): it slips on the way up and the arm stops
+python -m benchpilot.sim run --headless --plate-friction 0.03
+python -m benchpilot.sim view --plate-friction 0.03
 ```
 
 The plan run prints each event as it happens and ends with a summary like
 this (every number is a simulation number):
 
 ```
-RESULT: DONE in 6.33 s of computer time
+RESULT: DONE in 7.02 s of computer time
 QC:     PASS  (reader_read) 96 wells, expected 100 uL +/- 5%, measured mean 100.1 uL (min 98.3, max 102.0, CV 0.69%), 0 wells out of tolerance
-ARM:          hotel -> ot2_slot_1  off by 0.26 mm (Opentrons deck x/y: +0.12, -0.23 mm), 14.7 s simulated
-ARM:     ot2_slot_1 -> reader_tray off by 0.34 mm (bench x/y: -0.29, +0.17 mm), 12.7 s simulated
-ARM:    reader_tray -> hotel       off by 0.31 mm (bench x/y: +0.03, -0.30 mm), 12.7 s simulated
-ZONE:   arm inside the OT-2's space for 15.4 s simulated, 0 physics steps of that without the zone lock
+ARM:          hotel -> ot2_slot_1  off by 0.69 mm (Opentrons deck x/y: +0.21, -0.65 mm), 16.0 s simulated
+ARM:     ot2_slot_1 -> reader_tray off by 0.70 mm (bench x/y: -0.41, +0.56 mm), 13.9 s simulated
+ARM:    reader_tray -> hotel       off by 0.66 mm (bench x/y: +0.12, -0.65 mm), 14.0 s simulated
+ZONE:   arm inside the OT-2's space for 16.7 s simulated, 0 physics steps of that without the zone lock
 PLATE:  hotel (orchestrator), hotel (MuJoCo physics)
 LOG:    runs\20261206-051219-6f5c1e.jsonl
 ```
@@ -220,6 +227,69 @@ and you can still write a draft by hand and have it checked. The routes:
 | `POST /api/assistant/drafts` | `{"text": "..."}`: the model drafts a plan; the answer has the draft, its errors and warnings, and both files it would save |
 | `POST /api/assistant/check` | `{"draft": {...}}`: check a draft you wrote or edited (no model needed) |
 | `POST /api/assistant/drafts/{id}/approve` | `{"approve": true}`: save the two files; refused if the draft has errors or the files exist; never starts a run |
+
+### The friction grip (milestone 12)
+
+Until milestone 11 the plate was locked to the gripper by a weld (a
+constraint that makes two bodies move as one). Now nothing locks it: the
+plate is held only by friction between two finger pads and its long sides,
+like a real gripper. Every number below is a simulation number (MuJoCo's soft
+contacts and one assumed friction coefficient), not a measurement of a real
+SO-101 or a real plate.
+
+What changed in the model (`sim/scene.py`):
+
+- **Finger pads**: one thin rubber-like pad on each jaw (16 x 4 x 8.5 mm),
+  standing 1 mm proud, so only the pads touch the plate. Without them, the
+  edge of the jaw's own shape wedged the plate's top edge and held it even
+  with almost no friction, which would have hidden a slip.
+- **Plate friction**: 0.8 (`PLATE_FRICTION`, an assumption: rubber on
+  polystyrene is somewhere around 0.5 to 1). The plate's friction decides
+  every contact it is in.
+- **Gripper force limit**: the gripper motor is limited to 0.35 N m, which
+  squeezes the plate with about 5 N per pad. The taught grip aims 1.5 mm past
+  touching; the force limit stops the jaw on the plate.
+- The jaws close across the plate's short side (85 mm), as before.
+
+How much friction is enough: the plate weighs about 0.59 N with its liquid,
+and two pads squeeze with about 5.2 N each, so it needs a friction coefficient
+of at least 0.59 / (2 x 5.2), about 0.06. At 0.8 it holds with a margin of
+about 14x. In the physics it slips at 0.05 and holds at 0.1.
+
+What changed in the moves (`sim/kinematics.py`, `sim/bench.py`):
+
+- **Coming down beside the plate**: the arm now stops 3 mm outside the plate's
+  edge ("beside") before the last few millimetres down, so the fixed pad
+  doesn't catch the plate's top edge. `teach` checks this approach with the
+  jaws open and the plate in its nest (closest 0.4 mm). There are now 8 moves
+  per place, 24 paths checked.
+- **Slip check**: when the jaws have closed and stopped, the code notes where
+  the plate sits in the gripper. Every physics step while carrying, it checks
+  the plate is still there. If it has moved more than 3 mm, the arm holds
+  still where it is, the plate is left to come to rest, and the move fails with
+  `PLATE_SLIPPED`. The orchestrator files that under the plate-dropped failure
+  category: no retry, every machine told to stop.
+- The IK now also weights the plate's turn (yaw), so it sits square in the
+  reader's tray clips; the poses were re-taught.
+
+```bat
+:: normal run: also prints how far the plate moved in the jaws
+python -m benchpilot.sim run --headless
+:: too little friction: the plate slips on the lift, the arm stops (exit code 1)
+python -m benchpilot.sim run --headless --plate-friction 0.03
+```
+
+Results (simulation numbers): over a full cycle the plate moves at most
+0.6 mm in the jaws. It ends off by about 0.7 mm at each place (it was about
+0.3 mm with the weld: the plate is now pressed against the fixed pad, which
+sits 0.4 mm from where the plate stood), flat, and turned less than 1 degree.
+With friction 0.03 the plate slips as the arm lifts and is left in the hotel.
+With friction taken away halfway through a carry, the plate falls to the
+floor and the arm stops within a few physics steps.
+
+**Still simplified**: one friction number for everything, no wear or
+dirt, no deforming plate; MuJoCo's contacts are soft, so the pads sink into
+the plate a fraction of a millimetre; the slip limit (3 mm) is a choice.
 
 ### Adding a machine: the driver template and the centrifuge (milestone 11)
 
@@ -470,7 +540,7 @@ The plate ends off by 0.26 mm at slot 1, 0.34 mm at the reader and 0.21 to
 
 **Still simplified**
 
-- The plate is carried by a weld, not by friction.
+- The plate was carried by a weld, not by friction (milestone 12 replaced it with a friction grip).
 - The clearance check tests a mesh's corners (vertices) only, so a sharp box
   corner poking into the middle of a big mesh face could be missed. The meshes
   are dense and the bench parts are flat boxes, so this does not matter at the
@@ -561,11 +631,12 @@ between poses for collisions with the bench and with the arm itself.
 Every turn between places happens with the arm **tucked** in close, which
 keeps the arm and the plate clear of the OT-2's walls.
 
-How the plate is carried (**weld carry**). Real fingers hold a plate by
-friction, which is hard to simulate reliably. So the jaws close until they
-touch the plate (plus a 0.2 mm squeeze), the code checks the plate is really between them (the **grasp check**), and only then
-switches on a "weld" that locks the plate to the gripper. When the plate is
-set down, the weld is switched off and the plate rests in its clips by itself.
+How the plate is carried (**friction grip**, since milestone 12). The jaws close
+on the plate's short side until the gripper's force limit stops them, the code
+checks the plate is really between them (the **grasp check**), and from then on
+only friction between two finger pads and the plate holds it. Until milestone 11
+a "weld" locked the plate to the gripper instead. See "The friction grip
+(milestone 12)".
 
 Where the plate is (**location**) is read from the physics, using the same
 names as the orchestrator: `hotel`, `ot2_slot_1`, `reader_tray`, `gripper`,
@@ -576,16 +647,18 @@ OT-2 agree on where the plate is.
 A headless run prints something like this (simulation numbers):
 
 ```
-  placed at ot2_slot_1 : off by 0.26 mm (Opentrons deck x/y: +0.12, -0.22 mm), height -0.06 mm, turned +0.56 deg
+  placed at ot2_slot_1 : off by 0.69 mm (Opentrons deck x/y: +0.21, -0.65 mm), height -0.03 mm, turned +0.47 deg
   arm touched the bench: no
-  jaws pressed into the plate when gripping (at most 0.5 mm is fine): hotel 0.13 mm, ot2_slot_1 0.07 mm, reader_tray 0.10 mm
+  jaws pressed into the plate when gripping (at most 0.5 mm is fine): hotel 0.36 mm, ot2_slot_1 0.33 mm, reader_tray 0.40 mm
+  plate moved in the jaws while carried by friction (3 mm stops the arm): from hotel 0.32 mm, from ot2_slot_1 0.30 mm, from reader_tray 0.62 mm
   final plate location: hotel
-  44.1 s simulated in 0.2 s of computer time
+  47.8 s simulated in 0.3 s of computer time
 ```
 
-"Off by 0.26 mm" is the distance between the plate's centre and slot 1's
+"Off by 0.69 mm" is the distance between the plate's centre and slot 1's
 centre after the arm lets go, inside the physics model. It comes from the arm
-sagging slightly under gravity and the plate settling into its clips. It says
+sagging slightly under gravity, the plate settling into its clips and (since
+milestone 12) the jaws pressing the plate against the fixed pad. It says
 nothing about how accurate a real SO-101 would be (real ones are far less exact).
 
 ```bat
@@ -838,8 +911,8 @@ benchpilot/
       kinematics.py          the pose solver ("teaching"): finds joint angles that put the gripper
                              where it should be, pointing down with the jaws across the plate's short
                              side, and checks every path between poses for collisions
-      bench.py               runs the physics: smooth moves between taught poses, grasp check, weld
-                             carry, the reader tray, reading the plate's location from the physics,
+      bench.py               runs the physics: smooth moves between taught poses, grasp check,
+                             friction carry with a slip check every step, the reader tray, reading the plate's location from the physics,
                              measuring placement error, and watching for collisions
       clearance.py           measures how deeply two parts overlap from their shapes, even parts that
                              are not allowed to collide (the overlap tests and run --clearance use it)
@@ -878,6 +951,10 @@ benchpilot/
                              recorded test messages still match what the API sends
     test_driver_contract.py  milestone 11: the rules every driver follows, run on all six drivers
     test_centrifuge.py       milestone 11: the centrifuge's own rules, the spin plan DONE, chaos on it
+    test_friction_grip.py    milestone 12: no weld left; only the pads touch the held plate and friction
+                             carries its weight; the approach beside the plate is clear; friction 0.15
+                             still holds; friction 0.03 slips on the lift and the arm stops; friction
+                             lost mid-carry is caught at once; the slippery plan run ends in a safe stop
     test_assistant.py        milestone 10 (with a fake model): the 500 uL draft is rejected with a
                              clear error; approving only saves; the pasted text stays data; every
                              check of the validator; the catalog matches Opentrons; an approved

@@ -12,7 +12,7 @@ gripper:
   reference: 0.91749
   open_gap_mm: 110.48
   reference_gap_mm: 85.48
-  grasp: 0.990817
+  grasp: 1.004249
 home:
 - 0.0
 - -0.1
@@ -23,127 +23,170 @@ locations:
   hotel:
     grasp:
       q:
-      - -1.513313
-      - 0.928917
-      - -0.184072
-      - 1.178264
-      - 0.104949
+      - -1.511789
+      - 0.920744
+      - -0.167347
+      - 1.169577
+      - 0.113419
       target_m:
       - 0.05
-      - 0.21866
+      - 0.21755
       - 0.07
-      position_error_mm: 0.083
-      tilt_deg: 0.995
-      jaw_yaw_error_deg: 0.417
+      position_error_mm: 0.098
+      tilt_deg: 1.162
+      jaw_yaw_error_deg: 0.03
+    beside:
+      q:
+      - -1.51083
+      - 0.899509
+      - -0.123801
+      - 1.147248
+      - 0.114392
+      target_m:
+      - 0.05
+      - 0.21455
+      - 0.07
+      position_error_mm: 0.101
+      tilt_deg: 1.181
+      jaw_yaw_error_deg: 0.031
     above:
       q:
-      - -1.513313
-      - 0.577501
-      - -0.146134
-      - 1.491742
-      - 0.104949
+      - -1.511789
+      - 0.567718
+      - -0.129691
+      - 1.484947
+      - 0.113419
       target_m:
       - 0.05
-      - 0.21866
+      - 0.21755
       - 0.14
-      position_error_mm: 0.083
-      tilt_deg: 0.995
-      jaw_yaw_error_deg: 0.417
+      position_error_mm: 0.098
+      tilt_deg: 1.162
+      jaw_yaw_error_deg: 0.03
     tuck:
       q:
-      - -1.513313
+      - -1.511789
       - -0.1
       - 0.994
       - 1.15
-      - 0.104949
+      - 0.113419
     grip:
-      q: 0.991003
-      touch_q: 0.994077
-      fixed_jaw_clearance_mm: 0.397
-      moving_jaw_squeeze_mm: 0.2
-      moving_jaw_clearance_open_mm: 21.97
+      q: 1.004249
+      touch_q: 1.027286
+      fixed_jaw_clearance_mm: 0.4
+      moving_jaw_squeeze_mm: 1.5
+      moving_jaw_clearance_open_mm: 19.22
   ot2_slot_1:
     grasp:
       q:
-      - -0.001377
-      - 0.994712
-      - 0.146642
-      - 0.782124
-      - 0.052437
+      - -0.001456
+      - 0.990232
+      - 0.15925
+      - 0.773997
+      - 0.052036
       target_m:
-      - 0.21868
+      - 0.21753
       - -0.0
       - 0.03
-      position_error_mm: 0.005
-      tilt_deg: 0.044
-      jaw_yaw_error_deg: -0.019
+      position_error_mm: 0.006
+      tilt_deg: 0.052
+      jaw_yaw_error_deg: -0.001
+    beside:
+      q:
+      - -0.001486
+      - 0.978934
+      - 0.1916
+      - 0.752944
+      - 0.052006
+      target_m:
+      - 0.21453
+      - -0.0
+      - 0.03
+      position_error_mm: 0.006
+      tilt_deg: 0.053
+      jaw_yaw_error_deg: -0.001
     above:
       q:
-      - -0.001377
-      - 0.495075
-      - 0.360107
-      - 1.068297
-      - 0.052437
+      - -0.001456
+      - 0.488273
+      - 0.372654
+      - 1.062551
+      - 0.052036
       target_m:
-      - 0.21868
+      - 0.21753
       - -0.0
       - 0.1
-      position_error_mm: 0.005
-      tilt_deg: 0.044
-      jaw_yaw_error_deg: -0.019
+      position_error_mm: 0.006
+      tilt_deg: 0.052
+      jaw_yaw_error_deg: -0.001
     tuck:
       q:
-      - -0.001377
+      - -0.001456
       - -0.1
       - 0.994
       - 1.15
-      - 0.052437
+      - 0.052036
     grip:
-      q: 0.990817
-      touch_q: 0.993889
-      fixed_jaw_clearance_mm: 0.395
-      moving_jaw_squeeze_mm: 0.2
-      moving_jaw_clearance_open_mm: 22.01
+      q: 1.004936
+      touch_q: 1.027967
+      fixed_jaw_clearance_mm: 0.4
+      moving_jaw_squeeze_mm: 1.5
+      moving_jaw_clearance_open_mm: 19.12
   reader_tray:
     grasp:
       q:
-      - 1.511108
-      - 1.060893
-      - -0.260786
-      - 1.122938
-      - 0.000387
+      - 1.509462
+      - 1.052447
+      - -0.242602
+      - 1.113042
+      - -0.008757
       target_m:
       - 0.05
-      - -0.21866
+      - -0.2175
       - 0.05
-      position_error_mm: 0.09
-      tilt_deg: 1.074
-      jaw_yaw_error_deg: -0.45
+      position_error_mm: 0.105
+      tilt_deg: 1.255
+      jaw_yaw_error_deg: -0.033
+    beside:
+      q:
+      - 1.508465
+      - 1.031563
+      - -0.197406
+      - 1.088712
+      - -0.009768
+      target_m:
+      - 0.05
+      - -0.2145
+      - 0.05
+      position_error_mm: 0.109
+      tilt_deg: 1.275
+      jaw_yaw_error_deg: -0.033
     above:
       q:
-      - 1.511108
-      - 0.658705
-      - -0.12178
-      - 1.38612
-      - 0.000387
+      - 1.509462
+      - 0.649109
+      - -0.104804
+      - 1.378582
+      - -0.008757
       target_m:
       - 0.05
-      - -0.21866
+      - -0.2175
       - 0.12
-      position_error_mm: 0.09
-      tilt_deg: 1.074
-      jaw_yaw_error_deg: -0.45
+      position_error_mm: 0.105
+      tilt_deg: 1.255
+      jaw_yaw_error_deg: -0.033
     tuck:
       q:
-      - 1.511108
+      - 1.509462
       - -0.1
       - 0.994
       - 1.15
-      - 0.000387
+      - -0.008757
     grip:
-      q: 0.991836
-      touch_q: 0.994912
-      fixed_jaw_clearance_mm: 0.397
-      moving_jaw_squeeze_mm: 0.2
-      moving_jaw_clearance_open_mm: 21.92
-paths_checked: 18
+      q: 1.005714
+      touch_q: 1.02877
+      fixed_jaw_clearance_mm: 0.399
+      moving_jaw_squeeze_mm: 1.5
+      moving_jaw_clearance_open_mm: 19.03
+paths_checked: 24
+approach_min_clearance_mm: 0.4

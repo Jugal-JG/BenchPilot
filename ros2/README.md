@@ -162,10 +162,10 @@ The end of a run looks like the non-ROS run, plus one line about ROS 2:
 ```
 RESULT: DONE in 9.41 s of computer time (over ROS 2)
 QC:     PASS  (reader_read) 96 wells, expected 100 uL +/- 5%, measured mean 100.1 uL (min 98.3, max 102.0, CV 0.69%), 0 wells out of tolerance
-ARM:          hotel -> ot2_slot_1  off by 0.26 mm (Opentrons deck x/y: +0.12, -0.23 mm), 14.7 s simulated
-ARM:     ot2_slot_1 -> reader_tray off by 0.34 mm (bench x/y: -0.29, +0.17 mm), 12.7 s simulated
-ARM:    reader_tray -> hotel       off by 0.31 mm (bench x/y: +0.03, -0.30 mm), 12.7 s simulated
-ZONE:   arm inside the OT-2's space for 15.4 s simulated, 0 physics steps of that without the zone lock (lock held by the C++ zone_lock_server: 8 service calls, 0 refused)
+ARM:          hotel -> ot2_slot_1  off by 0.69 mm (Opentrons deck x/y: +0.21, -0.65 mm), 16.0 s simulated
+ARM:     ot2_slot_1 -> reader_tray off by 0.70 mm (bench x/y: -0.41, +0.56 mm), 13.9 s simulated
+ARM:    reader_tray -> hotel       off by 0.66 mm (bench x/y: +0.12, -0.65 mm), 14.0 s simulated
+ZONE:   arm inside the OT-2's space for 16.7 s simulated, 0 physics steps of that without the zone lock (lock held by the C++ zone_lock_server: 8 service calls, 0 refused)
 PLATE:  hotel (orchestrator), hotel (MuJoCo physics)
 LOG:    runs/20261206-....jsonl
 ROS 2:  6 action goals sent, 0 cancelled, 24 run events published

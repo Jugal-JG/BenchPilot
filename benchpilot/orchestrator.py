@@ -61,6 +61,7 @@ ALLOWED_TRANSITIONS: dict[RunState, set[RunState]] = {
 # Error codes a driver can report that map to their own failure category.
 ERROR_CODE_CATEGORIES = {
     "PLATE_DROPPED": FailureCategory.PLATE_DROPPED,
+    "PLATE_SLIPPED": FailureCategory.PLATE_DROPPED,  # milestone 12: the grip check caught the plate slipping
     "DISCONNECTED": FailureCategory.DISCONNECTED,
 }
 

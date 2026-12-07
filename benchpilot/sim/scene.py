@@ -8,9 +8,18 @@ tray, and the 96-well plate itself (a free body with 96 well markers).
 Collision groups (MuJoCo contype/conaffinity bits):
   bit 1: the arm.   bit 2: the plate.   the bench collides with both.
   The arm and the plate collide too (milestone 5 review): the jaws close until they
-  touch the plate's sides, so the drawn jaws no longer sink into the plate. While the
-  plate is carried, a weld constraint still holds it to the gripper ("weld carry"):
-  holding a plate by friction alone is hard to simulate reliably.
+  touch the plate's sides, so the drawn jaws no longer sink into the plate.
+
+Milestone 12: the plate is carried by friction alone (no weld). What that took:
+  * finger pads: the SO-101's jaws, opened to the plate's 85 mm, met only the top
+    1-2 mm of its sides, and squeezing harder pushed a jaw up over the plate's edge.
+    Each jaw gets a flat rubber pad (a "longer finger") that reaches down the plate's
+    side, from 3.5 to 12 mm above the surface it sits on, square to the side when the
+    jaws close on the plate's short side (across its 85 mm);
+  * a grip force limit on the gripper motor (GRIP_TORQUE), like a servo's current
+    limit: the jaws close past the plate and stop on it with a set force;
+  * the plate's friction decides every contact it makes (geom priority), so the
+    plate's friction setting (PLATE_FRICTION) is what a slip test changes.
 
 Every part that would be solid in reality is collidable. Parts that stay drawn-only
 (contype 0), each with its reason:
@@ -39,6 +48,18 @@ ARM, PLATE, BENCH = 1, 2, 3  # collision bits
 # pushing at the gripper's full force sink ~1.5 mm into the plate; 0.01 s (the stiffest that stays
 # stable at the 5 ms physics step) keeps that under 0.5 mm.
 CONTACT_SOLREF = [0.01, 1.0]
+# [layout] milestone 12 friction grip, all simulation numbers:
+PLATE_FRICTION = 0.8  # [approx] sliding friction, plate against rubber pads and the bench (polystyrene)
+GRIP_TORQUE = 0.35  # N*m: the gripper motor's force limit; ~5 N of squeeze at the pads (sim)
+PAD_HALF = (0.008, 0.002, 0.00425)  # half sizes (m): 16 mm along the plate's side, 4 mm thick, 8.5 mm tall
+# Each pad in its jaw's own frame: (position, quaternion). Found once with the arm at the hotel's
+# grasp pose and the jaws at the plate: square to the plate's side, 3.5-12 mm above the surface the
+# plate sits on, and standing 1 mm proud of the jaw's own parts, so only the pads touch the plate.
+# (Without that 1 mm, the curved moving jaw still met the plate's top edge at a slant and wedged it
+# up: the plate stayed held with almost no friction, so a slipping plate could not be tested.)
+FIXED_PAD = ([-0.00598, -0.00053, -0.10751], [0.69659, 0.11667, -0.13076, -0.69574])
+MOVING_PAD = ([-0.01446, -0.07652, 0.01891], [-0.31499, 0.63911, 0.31818, 0.62536])
+PAD_RGBA = [0.15, 0.15, 0.17, 1]
 
 GREY = [0.75, 0.76, 0.78, 1]
 DARK = [0.25, 0.27, 0.30, 1]
@@ -166,7 +187,8 @@ def build_spec() -> mujoco.MjSpec:
     g.conaffinity = PLATE | ARM  # the plate also touches the arm (the jaws)
     g.solref = CONTACT_SOLREF
     g.mass = L.PLATE_MASS
-    g.friction = [0.8, 0.005, 0.0001]
+    g.friction = [PLATE_FRICTION, 0.005, 0.0001]
+    g.priority = 1  # the plate's friction is used for every contact it makes (jaw pads included)
     for name, (wx, wy, dia) in L.plate_wells().items():
         wg = plate.add_geom(type=mujoco.mjtGeom.mjGEOM_CYLINDER, name=f"well_{name}", pos=[wx, wy, L.PLATE_Z / 2],
                             size=[dia / 2, 0.0004, 0], rgba=WELL_EMPTY)
@@ -188,11 +210,17 @@ def build_spec() -> mujoco.MjSpec:
         if body in {"gripper", "moving_jaw_so101_v1"}:
             geom.solref = CONTACT_SOLREF
 
-    # weld carry: holds the plate rigidly to the gripper while switched on
-    eq = spec.add_equality(name="carry", type=mujoco.mjtEq.mjEQ_WELD, objtype=mujoco.mjtObj.mjOBJ_BODY,
-                           name1="gripper", name2="plate")
-    eq.active = False
-    eq.solref = [0.004, 1]
+    # milestone 12: finger pads ("longer fingers") and the gripper's force limit
+    for body, name, (pos, quat) in (("gripper", "fixed_pad", FIXED_PAD), ("moving_jaw_so101_v1", "moving_pad", MOVING_PAD)):
+        pad = spec.body(body).add_geom(type=mujoco.mjtGeom.mjGEOM_BOX, name=name, pos=pos, quat=quat,
+                                       size=list(PAD_HALF), rgba=PAD_RGBA)
+        pad.contype = pad.conaffinity = ARM
+        pad.solref = CONTACT_SOLREF
+        pad.condim = 4  # sliding plus twisting friction, like a rubber pad's patch of contact
+        pad.mass = 0.002
+    grip = spec.actuator("gripper")
+    grip.forcelimited = 1
+    grip.forcerange = [-GRIP_TORQUE, GRIP_TORQUE]
 
     # cameras for snapshots
     wb.add_camera(name="overview", pos=[-0.55, -0.55, 0.55], xyaxes=[0.707, -0.707, 0, 0.35, 0.35, 0.87])
