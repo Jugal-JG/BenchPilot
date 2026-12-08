@@ -1,7 +1,8 @@
-"""Command line entry point.
+﻿"""Command line entry point.
 
     python -m benchpilot run   plans/water_run.yaml [--arm mujoco|fake] [--view] [--ot2 sim|fake]
                                [--fault STEP:KIND ...] [--protocol FILE]
+                               [--setup auto|standard|centrifuge]
     python -m benchpilot chaos plans/water_run.yaml [--runs 300 --seed 0] [--arm fake|mujoco]
     python -m benchpilot batch plans/water_run.yaml [--runs 45 --seed 0] [--arm mujoco|fake]
     python -m benchpilot report [FOLDER] [--chart FILE.png]   (same as python -m benchpilot.report)
@@ -23,7 +24,7 @@ from pathlib import Path
 
 from .batch import cmd_batch
 from .chaos import run_chaos
-from .drivers import make_drivers
+from .drivers import make_drivers, setup_for
 from .faults import FaultKind, check_faults_for_run, parse_fault
 from .orchestrator import Orchestrator, RunState
 from .plan import load_plan
@@ -53,15 +54,24 @@ def cmd_run(args: argparse.Namespace) -> int:
     base_dir = Path.cwd() if args.protocol else plan_path.parent.parent
     if args.view and args.arm != "mujoco":
         raise ValueError("--view needs the MuJoCo arm (--arm mujoco)")
+    setup = setup_for(plan.machines, args.setup) if args.arm == "mujoco" else "standard"
+    if args.arm != "mujoco" and args.setup == "centrifuge":
+        raise ValueError("--setup centrifuge needs the MuJoCo arm (--arm mujoco); the fake arm has no bench")
     drivers = make_drivers(ot2=args.ot2, arm=args.arm, base_dir=base_dir, time_scale=1.0 / args.speed,
                            faults=faults, arm_speed=args.speed if args.view else None,
-                           ot2_python=args.ot2_python)
-    run_info = {"simulated": True, "faults": [str(f) for f in faults], "arm": args.arm, "ot2": args.ot2}
+                           ot2_python=args.ot2_python, setup=setup)
+    run_info = {"simulated": True, "faults": [str(f) for f in faults], "arm": args.arm, "ot2": args.ot2,
+                "setup": setup}
     orch = Orchestrator(plan, drivers, runs_dir=args.runs_dir, echo=not args.quiet, run_info=run_info)
 
     print(f"BenchPilot: running plan '{plan.name}' ({len(plan.steps)} steps), run_id={orch.run_id}")
     arm_name = "MuJoCo SO-101 (physics)" if args.arm == "mujoco" else "fake"
-    print(f"Machines: arm={arm_name}, ot2={'Opentrons simulator' if args.ot2 == 'sim' else 'fake'}, reader=mock")
+    machines = f"arm={arm_name}, ot2={'Opentrons simulator' if args.ot2 == 'sim' else 'fake'}, reader=mock"
+    if "centrifuge" in plan.machines:
+        machines += ", centrifuge=" + ("MuJoCo rotor and lid (liquid not simulated)" if setup == "centrifuge" else "mock")
+    print(f"Machines: {machines}")
+    if args.arm == "mujoco":
+        print(f"Bench:   {setup}" + (" (centrifuge added; the arm stands on a rail to reach it)" if setup == "centrifuge" else ""))
     print("Every number below is a simulation number.")
     if faults:
         print("Injected faults: " + ", ".join(str(f) for f in faults))
@@ -110,6 +120,10 @@ def _report(result, drivers) -> int:
         print(f"ZONE:   arm inside the OT-2's space for {rep.zone_steps_inside * bench.dt:.1f} s simulated, "
               f"{rep.zone_violations} physics steps of that without the zone lock")
         print(f"PLATE:  {arm.world.plate_location} (orchestrator), {bench.plate_location()} (MuJoCo physics)")
+        for sp in getattr(drivers.get("centrifuge"), "spins", []):
+            print(f"SPIN:   asked {sp['rpm']:g} rpm for {sp['duration_s']:g} s, reached {sp['rpm_reached']:g} rpm "
+                  f"(lowest at speed {sp['rpm_min_at_speed']:g}), {sp['rcf_g']:g} x g at {sp['rotor_radius_mm']:g} mm, "
+                  f"{sp['sim_seconds']:.1f} s simulated, rotor indexed back to {sp['index_error_deg']:+.2f} deg")
     else:
         print(f"PLATE:  {arm.world.plate_location}")
     print(f"LOG:    {result.log_path}")
@@ -170,6 +184,10 @@ def main(argv: list[str] | None = None) -> int:
                      help="mujoco = the SO-101 in MuJoCo physics (default); fake = the 1-second stand-in")
     run.add_argument("--view", action="store_true",
                      help="watch the MuJoCo bench in a 3D window while the plan runs (real time x --speed)")
+    run.add_argument("--setup", choices=["auto", "standard", "centrifuge"], default="auto",
+                     help="the MuJoCo bench: standard = hotel, OT-2, reader; centrifuge = the same plus a "
+                          "centrifuge in the physics (the arm stands on a rail to reach it). auto (default) = "
+                          "centrifuge when the plan uses the centrifuge, else standard")
     run.add_argument("--quiet", action="store_true", help="only print the final result")
     run.set_defaults(func=cmd_run)
 

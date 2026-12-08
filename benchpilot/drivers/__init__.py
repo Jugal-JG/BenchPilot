@@ -1,4 +1,4 @@
-from pathlib import Path
+﻿from pathlib import Path
 
 from ..faults import Fault, FaultInjector
 from .base import Command, Driver, DriverState, DriverStatus, Result
@@ -28,16 +28,33 @@ def make_fake_drivers(
     }
 
 
+def setup_for(plan_machines, setup: str = "auto") -> str:
+    """Pick the bench for a run: "auto" means the centrifuge bench when the plan uses the
+    centrifuge, the standard bench otherwise; "standard" or "centrifuge" are taken as given."""
+    from ..sim.layout import check_setup
+
+    if setup == "auto":
+        return "centrifuge" if "centrifuge" in set(plan_machines) else "standard"
+    return check_setup(setup)
+
+
 def make_drivers(*, ot2: str = "sim", arm: str = "mujoco", base_dir: str | Path = ".", time_scale: float = 1.0,
                  faults: FaultInjector | list[Fault] | None = None, arm_speed: float | None = None,
-                 ot2_python: str | None = None) -> dict[str, Driver]:
+                 ot2_python: str | None = None, setup: str = "standard") -> dict[str, Driver]:
     """The machines for a normal run, all standing on one shared bench (FakeWorld).
 
     ot2="sim": Opentrons' simulator runs the protocol; ot2="fake": instant stand-in.
     arm="mujoco": the SO-101 in MuJoCo physics; arm="fake": the 1-second stand-in.
     arm_speed: None = MuJoCo runs as fast as it can; 1.0 = real time (for the viewer).
     ot2_python: the Python that runs Opentrons' simulator (default: $BENCHPILOT_OT2_PYTHON or this one).
+    setup: the MuJoCo bench (sim/layout.py). "standard": hotel, OT-2 and reader, with the
+    centrifuge (if a plan names it) a mock beside it. "centrifuge": the same bench plus a
+    centrifuge in the physics (rotor, lid, carrier), with the arm on a rail to reach it; this
+    needs arm="mujoco". The fake arm ignores setup (it has no bench to change).
     """
+    from ..sim.layout import check_setup
+
+    setup = check_setup(setup)
     if not isinstance(faults, FaultInjector):
         faults = FaultInjector(faults or [])
     drivers = make_fake_drivers(time_scale=time_scale, faults=faults)
@@ -49,7 +66,11 @@ def make_drivers(*, ot2: str = "sim", arm: str = "mujoco", base_dir: str | Path 
     if arm == "mujoco":
         from .mujoco_arm import MujocoArm  # loads MuJoCo only when it is used
 
-        drivers["arm"] = MujocoArm("arm", world=world, faults=faults, speed=arm_speed)
+        drivers["arm"] = MujocoArm("arm", world=world, faults=faults, speed=arm_speed, setup=setup)
+        if setup == "centrifuge":
+            from .mujoco_centrifuge import MujocoCentrifuge
+
+            drivers["centrifuge"] = MujocoCentrifuge("centrifuge", arm=drivers["arm"], faults=faults)
     elif arm != "fake":
         raise ValueError(f"unknown arm driver '{arm}' (choose mujoco or fake)")
     return drivers
@@ -71,5 +92,6 @@ __all__ = [
     "SimOT2",
     "make_drivers",
     "make_fake_drivers",
+    "setup_for",
     "measure_plate",
 ]

@@ -3,10 +3,13 @@
 # spoil an absorbance reading).
 #
 # Machines:  arm = SO-101 robot arm   ot2 = Opentrons OT-2 liquid handler
-#            centrifuge = mock plate centrifuge   reader = plate reader
+#            centrifuge = plate centrifuge   reader = plate reader
 #
-# Run it with the stand-in arm (arm: fake, or --arm fake): the MuJoCo bench has no
-# centrifuge yet, so the MuJoCo arm refuses this plan in preflight, before anything moves.
+# With the MuJoCo arm this plan runs on the "centrifuge" bench (picked automatically, or
+# --setup centrifuge): the centrifuge's rotor and lid are rigid bodies in the physics, and
+# the arm stands on a rail to reach it. With the stand-in arm (--arm fake) the centrifuge
+# is the mock. Either way the water itself is not simulated: the spin's effect on it is a
+# mock. The timeouts below allow for the physics running in real time in the dashboard.
 
 name: water_spin_run
 description: Pipette dyed water into all 96 wells, spin the plate down in the centrifuge, then check the volumes with the plate reader.
@@ -46,7 +49,7 @@ steps:
     machine: arm
     action: move_plate
     params: {source: ot2_slot_1, destination: centrifuge}
-    timeout_s: 20
+    timeout_s: 40       # on the rail: slide over, load, slide back to park (about 19 s in real time)
     description: Arm moves the filled plate from the OT-2 into the centrifuge rotor.
 
   - id: centrifuge_close_lid
@@ -61,10 +64,10 @@ steps:
     machine: centrifuge
     action: spin
     params:
-      rpm: 1000             # about 168 g with the assumed 150 mm rotor (simulated)
+      rpm: 1000             # about 168 g on the mock's 150 mm rotor, 84 g on the MuJoCo bench's 75 mm (simulated)
       duration_s: 60        # at full speed; ramp up and down are added
       counterbalance: true  # a balance plate sits opposite this one
-    timeout_s: 20
+    timeout_s: 120          # in real time: 5 s up, 60 s at speed, 5 s down, then back to the loading angle
     description: Centrifuge spins the plate down for a minute at 1000 rpm, pulling the water to the bottom of each well.
 
   - id: centrifuge_open_lid_after
@@ -85,7 +88,7 @@ steps:
     machine: arm
     action: move_plate
     params: {source: centrifuge, destination: reader_tray}
-    timeout_s: 20
+    timeout_s: 40       # slide over, pick, slide back, place (about 24 s in real time)
     description: Arm moves the plate from the centrifuge onto the reader tray.
 
   - id: reader_read

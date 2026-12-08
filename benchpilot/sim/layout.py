@@ -76,6 +76,28 @@ READER_BACK_T = 0.02  # back wall thickness
 # (closed, the plate's near edge is 17 mm behind the front face). Was 0.11 before the housing moved back.
 READER_TRAY_TRAVEL = 0.16
 
+# --- the bench setups ----------------------------------------------------------------
+# "standard": the arm on its fixed post, the OT-2, the hotel and the reader (milestones 4-12).
+# "centrifuge": the same, plus a plate centrifuge. The arm's grip, pointing straight down, only
+# works from about 0.19 to 0.25 m from its post and about 95 degrees either side of straight
+# ahead, and the other three machines fill that ring. So in this setup the post stands on a
+# short rail [layout] and slides back to reach the centrifuge; at the rail's front stop the
+# arm is exactly where it is in the standard setup and reuses the same taught poses.
+SETUPS = ("standard", "centrifuge")
+CENTRIFUGE_PLACE = "centrifuge"  # the plate's place in the centrifuge (drivers/centrifuge.py PLACE)
+RAIL_TRAVEL = 0.30  # [layout] how far back (-x) the carriage slides to reach the centrifuge
+RAIL_TOP = 0.010  # [approx] the rail on the table; the carriage rides 2 mm above it
+# The centrifuge's loading position: the same place relative to the slid-back arm as the
+# hotel is to the arm at its post (so the arm's pose there is a well-tested one).
+CENTRIFUGE_NEST = (HOTEL_CENTER[0] - RAIL_TRAVEL, HOTEL_CENTER[1])
+CENTRIFUGE_SEAT_Z = 0.060  # [approx] top of the plate carrier the plate sits on
+ROTOR_R = 0.075  # [approx] rotor axis to the plate's centre (a compact two-plate rotor)
+ROTOR_CENTER = (CENTRIFUGE_NEST[0], CENTRIFUGE_NEST[1] + ROTOR_R)  # the loading carrier faces the arm
+BOWL_R = 0.150  # [approx] inside radius of the bowl the rotor spins in (a plate corner reaches 0.134)
+BOWL_T = 0.010  # bowl wall thickness
+BOWL_TOP = 0.085  # height of the bowl's rim: 11 mm above the top of a plate in the rotor
+LID_OPEN = -1.75  # rad: the lid swings up and back about its hinge at the far side of the bowl
+
 
 def deck_to_world(dx_mm: float, dy_mm: float) -> tuple[float, float]:
     """Opentrons deck coordinates (mm) -> bench world x, y (m)."""
@@ -144,6 +166,7 @@ class Nest:
     y: float
     seat_z: float  # top of the surface the plate sits on
     yaw: float
+    rail: float = 0.0  # where the arm's carriage must be to reach it (centrifuge setup only)
 
     @property
     def plate_center_z(self) -> float:
@@ -155,14 +178,24 @@ class Nest:
         return -math.sin(self.yaw), math.cos(self.yaw)
 
 
-def nests() -> dict[str, Nest]:
-    """The three plate locations, named exactly like the orchestrator's world
-    (benchpilot/drivers/world.py): hotel, ot2_slot_1, reader_tray."""
+def check_setup(setup: str) -> str:
+    if setup not in SETUPS:
+        raise ValueError(f"unknown bench setup '{setup}' (choose {' or '.join(SETUPS)})")
+    return setup
+
+
+def nests(setup: str = "standard") -> dict[str, Nest]:
+    """The plate locations, named exactly like the orchestrator's world
+    (benchpilot/drivers/world.py): hotel, ot2_slot_1, reader_tray, and in the centrifuge
+    setup also "centrifuge" (the rotor's loading carrier, with the rotor at its loading angle)."""
     x0, y0, w, d = ot2_slots()["1"]
     sx, sy = deck_to_world(x0 + w / 2, y0 + d / 2)
-    return {
+    out = {
         "hotel": Nest("hotel", *HOTEL_CENTER, HOTEL_SEAT_Z, 0.0),
         # On the deck the plate's long side runs along deck x = world -y, A1 at the back-left.
         "ot2_slot_1": Nest("ot2_slot_1", sx, sy, DECK_Z, -math.pi / 2),
         "reader_tray": Nest("reader_tray", *READER_TRAY_OPEN, READER_SEAT_Z, math.pi),
     }
+    if check_setup(setup) == "centrifuge":
+        out[CENTRIFUGE_PLACE] = Nest(CENTRIFUGE_PLACE, *CENTRIFUGE_NEST, CENTRIFUGE_SEAT_Z, 0.0, rail=-RAIL_TRAVEL)
+    return out

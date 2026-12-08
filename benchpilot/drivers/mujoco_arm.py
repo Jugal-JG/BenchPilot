@@ -1,4 +1,4 @@
-"""MujocoArm: the SO-101 arm driver, backed by the MuJoCo bench (milestone 5).
+﻿"""MujocoArm: the SO-101 arm driver, backed by the MuJoCo bench (milestone 5).
 
 It speaks the same four calls as every other machine, so the orchestrator
 does not change:
@@ -41,6 +41,7 @@ from typing import Any, Callable
 
 from ..faults import FaultInjector, FaultKind
 from ..sim.bench import Bench, BenchAborted, BenchError
+from ..sim.layout import CENTRIFUGE_PLACE as CENTRIFUGE
 from ..sim.layout import nests
 from . import world as W
 from .base import Command, Driver, DriverState, DriverStatus, Result
@@ -64,8 +65,14 @@ class MujocoArm(Driver):
         world: W.FakeWorld | None = None,
         faults: FaultInjector | None = None,
         speed: float | None = None,
+        setup: str = "standard",
     ) -> None:
-        """speed: None = as fast as the computer can (no window); 1.0 = real time (for the viewer)."""
+        """speed: None = as fast as the computer can (no window); 1.0 = real time (for the viewer).
+        setup: the bench (sim/layout.py): "standard", or "centrifuge" (adds the centrifuge, and
+        the rail the arm slides on to reach it)."""
+        from ..sim.layout import check_setup
+
+        self.setup = check_setup(setup)
         self.name = name
         self.world = world or W.FakeWorld()
         self.faults = faults or FaultInjector()
@@ -93,7 +100,7 @@ class MujocoArm(Driver):
         """Build the physics bench (about half a second). connect() does it if needed;
         call it early to open a viewer window on bench.m / bench.d before a run."""
         if self.bench is None:
-            self.bench = Bench(start="park", speed=self.speed, should_stop=self._abort.is_set,
+            self.bench = Bench(start="park", speed=self.speed, should_stop=self._abort.is_set, setup=self.setup,
                                zone_holder=lambda: self.world.zone.holder, zone_owner=self.name,
                                on_step=self._on_step)
             self.bench.tint_wells(self.world.plate.volumes_ul)
@@ -133,7 +140,7 @@ class MujocoArm(Driver):
         """Preflight dry run: every place named must be one the arm has taught poses for."""
         if cmd.action != "move_plate":
             return Result(ok=True)
-        known = set(nests())
+        known = set(nests(self.setup))
         src, dst = cmd.params.get("source"), cmd.params.get("destination")
         for label, place in (("source", src), ("destination", dst)):
             if place not in known:
@@ -201,7 +208,9 @@ class MujocoArm(Driver):
             self._hang()
         if fault == FaultKind.DISCONNECT:
             self._disconnect("home")
-        park = [b.d.qpos[b.qadr].copy(), b.pose("hotel", "tuck")]
+        here = float(b.d.qpos[b.rail_adr]) if b.has_rail else 0.0
+        home_rail = b.rail_of("hotel")
+        park = [(b.d.qpos[b.qadr].copy(), here), *b._travel_path(here, home_rail), (b.pose("hotel", "tuck"), home_rail)]
         if b.path_enters_zone(park) and not self.world.zone.acquire(self.name):
             return self._zone_refused()
         b.park()
@@ -247,8 +256,8 @@ class MujocoArm(Driver):
                                             f"it came to rest at: {where}",
                           error_code="PLATE_DROPPED", data={"plate_at": where})
         placement = b.place(dst)
-        if dst == W.OT2_SLOT_1:
-            b.park()  # step back out of the OT-2 so it can run its protocol
+        if dst in (W.OT2_SLOT_1, CENTRIFUGE):
+            b.park()  # step back out of the OT-2 so it can run its protocol (the centrifuge: so its lid can close)
         move = {
             "plate_from": src,
             "plate_at": b.plate_location(),

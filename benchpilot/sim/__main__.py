@@ -1,4 +1,4 @@
-"""Command line for the MuJoCo bench.  All numbers printed are SIMULATION numbers.
+﻿"""Command line for the MuJoCo bench.  All numbers printed are SIMULATION numbers.
 
   python -m benchpilot.sim teach               solve the arm's poses -> sim/taught_poses.yaml
   python -m benchpilot.sim run --headless      run hotel -> OT-2 slot 1 -> reader -> hotel, no window
@@ -8,6 +8,10 @@
   python -m benchpilot.sim view --plate-friction 0.03
                                                a slippery plate: watch the grip check stop the arm
   python -m benchpilot.sim xml out.xml         save the assembled bench as one MJCF file
+
+  Each command takes --setup standard (default: hotel, OT-2, reader) or --setup centrifuge
+  (the same bench plus a centrifuge in the physics; the arm stands on a rail to reach it,
+  and the cycle goes through the centrifuge and spins it).
 """
 
 from __future__ import annotations
@@ -35,6 +39,10 @@ def _print_report(rep) -> None:
     print(f"  plate moved in the jaws while carried by friction (3 mm stops the arm): {slip}")
     if rep.clearance_checked:
         print(f"  deepest any arm part went into a bench part, drawn-only parts included: {_hits(rep.clearance_mm)}")
+    for sp in rep.spins:
+        print(f"  centrifuge: asked {sp['rpm_asked']:g} rpm, reached {sp['rpm_reached']:.1f} (lowest at speed "
+              f"{sp['rpm_min_at_speed']:.1f}), {sp['seconds_at_speed']:g} s at speed, {sp['sim_seconds']:.1f} s simulated, "
+              f"rotor indexed back to {sp['index_error_deg']:+.3f} deg (liquid not simulated)")
     print(f"  carried plate touched the bench: {_hits(rep.plate_hits)}")
     print(f"  plate pressed into a nest while being set down: {_hits(rep.landing_hits)}")
     print(f"  final plate location: {rep.final_location}")
@@ -49,7 +57,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m benchpilot.sim", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("teach", help="solve and save the taught poses")
+    t = sub.add_parser("teach", help="solve and save the taught poses")
     r = sub.add_parser("run", help="run the plate cycle")
     r.add_argument("--headless", action="store_true", help="no window (the only mode for 'run')")
     r.add_argument("--snapshots", metavar="DIR", help="save a PNG at each stop into DIR")
@@ -59,21 +67,29 @@ def main(argv: list[str] | None = None) -> int:
     for p_ in (r, v):
         p_.add_argument("--plate-friction", type=float, metavar="MU",
                         help="the plate's friction (default 0.8); below about 0.06 the jaws can't hold it")
+    r.add_argument("--spin-rpm", type=float, default=1000.0, help="centrifuge setup: rotor speed (default 1000)")
+    r.add_argument("--spin-s", type=float, default=10.0, help="centrifuge setup: seconds at speed (default 10)")
     x = sub.add_parser("xml", help="write the assembled bench model to an MJCF file")
     x.add_argument("path")
+    for p_ in (t, r, v, x):
+        p_.add_argument("--setup", choices=["standard", "centrifuge"], default="standard",
+                        help="standard = hotel, OT-2, reader (default); centrifuge = plus a centrifuge, arm on a rail")
     a = ap.parse_args(argv)
 
     if a.cmd == "teach":
-        from .kinematics import POSES_FILE, teach
+        from .kinematics import poses_file, teach
 
-        out = teach()
-        print(f"Taught poses saved to {POSES_FILE} {SIM_NOTE}")
+        out = teach(setup=a.setup)
+        print(f"Taught poses saved to {poses_file(a.setup)} {SIM_NOTE}")
         for loc, poses in out["locations"].items():
             for kind, p in poses.items():
-                if "position_error_mm" not in p:
+                if not isinstance(p, dict) or "position_error_mm" not in p:
                     continue  # the tucked pose is a fixed arm shape, not solved for a target
                 print(f"  {loc:<11} {kind:<8} position error {p['position_error_mm']:.3f} mm, "
                       f"tilt {p['tilt_deg']:.2f} deg, jaw angle error {p['jaw_yaw_error_deg']:+.2f} deg")
+        for loc, poses in out["locations"].items():
+            if "rail" in poses:
+                print(f"  {loc:<11} the arm's carriage slides to {poses['rail']:+.3f} m on the rail")
         g = out["gripper"]
         print(f"  gripper: open {g['open_gap_mm']} mm between jaw tips")
         for loc, poses in out["locations"].items():
@@ -85,7 +101,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "xml":
         from .scene import write_xml
 
-        write_xml(Path(a.path))
+        write_xml(Path(a.path), a.setup)
         print(f"wrote {a.path}")
         return 0
 
@@ -100,7 +116,7 @@ def main(argv: list[str] | None = None) -> int:
 
             out_dir = Path(a.snapshots)
             out_dir.mkdir(parents=True, exist_ok=True)
-            bench = Bench(check_clearance=a.clearance, plate_friction=a.plate_friction)
+            bench = Bench(check_clearance=a.clearance, plate_friction=a.plate_friction, setup=a.setup)
             renderer = mujoco.Renderer(bench.m, 720, 960)
             count = [0]
 
@@ -112,9 +128,9 @@ def main(argv: list[str] | None = None) -> int:
                     write_png(path, renderer.render())
                 print(f"  snapshot: {out_dir / f'{count[0]}_{label}_*.png'}  (plate at {bench.plate_location()})")
         else:
-            bench = Bench(check_clearance=a.clearance, plate_friction=a.plate_friction)
+            bench = Bench(check_clearance=a.clearance, plate_friction=a.plate_friction, setup=a.setup)
         try:
-            rep = bench.run_cycle(on_stop)
+            rep = bench.run_cycle(on_stop, spin_rpm=a.spin_rpm, spin_s=a.spin_s)
         except BenchError as e:
             print(f"BENCH ERROR: {e}")
             return 1
@@ -124,7 +140,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "view":
         import mujoco.viewer
 
-        bench = Bench(realtime=True, plate_friction=a.plate_friction)
+        bench = Bench(realtime=True, plate_friction=a.plate_friction, setup=a.setup)
         with mujoco.viewer.launch_passive(bench.m, bench.d) as viewer:
             bench.on_step = viewer.sync
             try:

@@ -58,8 +58,9 @@ import numpy as np
 from ..drivers import world as W
 from . import layout as L
 from .clearance import geom_label, overlaps
-from .kinematics import ARM_JOINTS, GRIPPER, load_poses
-from .scene import ARM, build_model
+from .kinematics import ARM_JOINTS, GRIPPER, load_poses, location_rail, poses_file
+from .scene import (ARM, BENCH_BODIES, CENTRIFUGE_TORQUE, LID_JOINT, RAIL_JOINT, ROTOR_DAMPING, ROTOR_FRICTION,
+                    ROTOR_JOINT, build_model)
 
 # --- motion settings [layout] ---------------------------------------------------------
 MOVE_S = 1.2  # simulated seconds for an ordinary move
@@ -69,6 +70,16 @@ GRIP_S = 0.5  # opening or closing the jaws
 SETTLE_MAX_S = 1.5  # wait at most this long for the joints to arrive
 SETTLE_TOL = 0.004  # rad: "arrived" when every joint is this close to its target
 TRAY_S = 1.5  # the reader tray sliding in or out
+RAIL_S = 2.5  # the arm's carriage sliding along its rail (centrifuge setup)
+LID_S = 1.5  # the centrifuge lid opening or closing
+
+# --- the centrifuge's controller [layout], simulation numbers ------------------------------------
+RAMP_RPM_PER_S = 200.0  # speeding up and braking, like the mock centrifuge (drivers/centrifuge.py)
+SPEED_GAIN = 0.2  # N*m per rad/s: the motor's speed loop
+INDEX_GAIN, INDEX_DAMP = 30.0, 0.5  # N*m per rad, per rad/s: holding the rotor at its loading angle
+INDEX_TOL = 0.002  # rad (0.15 mm at the plate): "at the loading angle"
+STOPPED_RAD_S = 0.01  # rad/s: "stopped"
+INDEX_MAX_S = 5.0  # give up indexing after this long (simulated)
 
 # --- checks [layout] -------------------------------------------------------------------
 GRASP_TOL_XY = 0.006  # m: plate centre must be this close to the gripper's centre line
@@ -141,6 +152,8 @@ class CycleReport:
     clearance_mm: dict[str, float] = field(default_factory=dict)
     plate_overlap_mm: float = 0.0
     clearance_checked: bool = False
+    # the centrifuge setup: one SpinReport.as_dict() per spin
+    spins: list[dict] = field(default_factory=list)
 
 
 def _yaw_of(quat: np.ndarray) -> float:
@@ -154,12 +167,29 @@ def _wrap_half_turn(a: float) -> float:
     return a
 
 
+@dataclass
+class SpinReport:
+    """One centrifuge spin, measured in the physics (simulation numbers)."""
+
+    rpm_asked: float
+    rpm_reached: float  # the rotor's speed at the end of the time at speed
+    rpm_min_at_speed: float  # slowest it went during the time at speed
+    seconds_at_speed: float
+    sim_seconds: float  # ramp up + at speed + braking + indexing to the loading angle
+    index_error_deg: float  # where it stopped compared with the loading angle
+    aborted: bool = False
+
+    def as_dict(self) -> dict:
+        return {k: round(v, 3) if isinstance(v, float) else v for k, v in self.__dict__.items()}
+
+
 class Bench:
     def __init__(self, poses: dict | None = None, on_step: Callable[[], None] | None = None,
                  realtime: bool = False, *, speed: float | None = None, start: str = "home",
                  should_stop: Callable[[], bool] | None = None,
                  zone_holder: Callable[[], str | None] | None = None, zone_owner: str = "arm",
-                 check_clearance: bool = False, plate_friction: float | None = None) -> None:
+                 check_clearance: bool = False, plate_friction: float | None = None,
+                 setup: str = "standard") -> None:
         """realtime/speed: run at `speed` x real time (realtime=True means speed 1); otherwise
         as fast as the computer can. start: "home" (facing the OT-2, milestone 4) or "park".
         should_stop: checked every physics step; True raises BenchAborted.
@@ -167,12 +197,15 @@ class Bench:
         space and whether `zone_holder()` was `zone_owner` at that moment.
         check_clearance: measure arm-vs-bench and arm-vs-plate overlaps every step (slower).
         plate_friction: the plate's sliding friction, if not scene.PLATE_FRICTION (milestone 12:
-        set it low, a wet or oily plate, to watch the grip check catch the plate slipping)."""
-        self.m = build_model()
+        set it low, a wet or oily plate, to watch the grip check catch the plate slipping).
+        setup: "standard" or "centrifuge" (layout.py): the centrifuge setup adds the arm's rail
+        and the centrifuge, with its own taught poses (sim/taught_poses_centrifuge.yaml)."""
+        self.setup = L.check_setup(setup)
+        self.m = build_model(setup)
         if plate_friction is not None:
             self.m.geom_friction[self.m.geom("plate_body").id][0] = plate_friction
         self.d = mujoco.MjData(self.m)
-        self.poses = poses or load_poses()
+        self.poses = poses or load_poses(poses_file(setup))
         self.on_step = on_step
         self.speed = speed if speed is not None else (1.0 if realtime else None)
         self.start = start
@@ -185,6 +218,26 @@ class Bench:
         self.arm_act = [self.m.actuator(j).id for j in ARM_JOINTS]
         self.grip_act = self.m.actuator(GRIPPER).id
         self.tray_act = self.m.actuator("reader_tray").id
+        joints = {self.m.joint(i).name for i in range(self.m.njnt)}
+        self.has_rail = RAIL_JOINT in joints
+        self.has_centrifuge = ROTOR_JOINT in joints
+        if self.has_rail:
+            self.rail_act = self.m.actuator(RAIL_JOINT).id
+            self.rail_adr = self.m.joint(RAIL_JOINT).qposadr[0]
+            self.rail_vadr = self.m.joint(RAIL_JOINT).dofadr[0]
+        if self.has_centrifuge:
+            self.rotor_act = self.m.actuator(ROTOR_JOINT).id
+            self.rotor_adr = self.m.joint(ROTOR_JOINT).qposadr[0]
+            self.rotor_vadr = self.m.joint(ROTOR_JOINT).dofadr[0]
+            self.lid_act = self.m.actuator(LID_JOINT).id
+            self.lid_adr = self.m.joint(LID_JOINT).qposadr[0]
+            self.rotor_body = self.m.body("centrifuge_rotor").id
+            self.plate_adr = self.m.joint("plate_free").qposadr[0]
+            self.plate_vadr = self.m.joint("plate_free").dofadr[0]
+        # the rotor's controller: "hold" (at rotor_target, the loading angle), "speed" (at
+        # rotor_ref rad/s) or "coast" (motor cut)
+        self.rotor_mode, self.rotor_ref, self.rotor_target = "hold", 0.0, 0.0
+        self.plate_locked: tuple[np.ndarray, np.ndarray] | None = None  # plate pose in the rotor's frame
         self.qadr = [self.m.joint(j).qposadr[0] for j in ARM_JOINTS]
         self.vadr = [self.m.joint(j).dofadr[0] for j in ARM_JOINTS]
         self.gadr = self.m.joint(GRIPPER).qposadr[0]
@@ -203,18 +256,19 @@ class Bench:
         self.floor_geom = self.m.geom("floor").id
         arm_bodies = {self.m.body(n).id for n in ("base", "shoulder", "upper_arm", "lower_arm", "wrist",
                                                    "gripper", "camera_mount", "moving_jaw_so101_v1")}
-        bench_bodies = {self.m.body(n).id for n in ("world", "ot2", "hotel", "reader", "reader_tray")}
+        bench_bodies = {self.m.body(n).id for n in BENCH_BODIES if mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_BODY, n) >= 0}
         body = self.m.geom_bodyid
         self.all_arm_geoms = [g for g in range(self.m.ngeom) if body[g] in arm_bodies]  # drawn ones too
         base = self.m.body("base").id  # bolted to the post: checked once at the start, not every step
-        self.moving_arm_geoms = [g for g in self.all_arm_geoms if body[g] != base]
+        # (on the centrifuge setup's rail the base moves, so it is checked every step too)
+        self.moving_arm_geoms = [g for g in self.all_arm_geoms if body[g] != base or self.has_rail]
         self.bench_geoms = [g for g in range(self.m.ngeom) if body[g] in bench_bodies]
         self.plate_geom = self.m.geom("plate_body").id
         self.well_geoms = {name[5:]: i for i in range(self.m.ngeom)
                            if (name := self.m.geom(i).name).startswith("well_")}
         self.report = CycleReport()
         self._landing = False
-        self.nests = L.nests()
+        self.nests = L.nests(setup)
         self.reset()
 
     # --- basics -------------------------------------------------------------------------
@@ -228,6 +282,7 @@ class Bench:
         self.d.qpos[self.gadr] = g
         self.d.ctrl[self.grip_act] = g
         self.holding, self._held_at = False, None
+        self.rotor_mode, self.rotor_ref, self.rotor_target, self.plate_locked = "hold", 0.0, 0.0, None
         mujoco.mj_forward(self.m, self.d)
         self.report = CycleReport(clearance_checked=self.check_clearance)
         if self.check_clearance:
@@ -239,18 +294,26 @@ class Bench:
             if self.should_stop is not None and self.should_stop():
                 self.freeze()
                 raise BenchAborted("stopped mid-move")
-            mujoco.mj_step(self.m, self.d)
-            if self.holding:
-                self._watch_grip()
-            self._watch_contacts()
-            if self.check_clearance:
-                self._watch_clearance()
-            if self.zone_holder is not None:
-                self._watch_zone()
-            if self.on_step:
-                self.on_step()
-            if self.speed:
-                self._keep_pace()
+            self._step()
+
+    def _step(self) -> None:
+        """One physics step, with every check that watches it."""
+        if self.has_centrifuge:
+            self._rotor_control()
+        mujoco.mj_step(self.m, self.d)
+        if self.plate_locked is not None:
+            self._carry_plate_on_rotor()
+        if self.holding:
+            self._watch_grip()
+        self._watch_contacts()
+        if self.check_clearance:
+            self._watch_clearance()
+        if self.zone_holder is not None:
+            self._watch_zone()
+        if self.on_step:
+            self.on_step()
+        if self.speed:
+            self._keep_pace()
 
     def _keep_pace(self) -> None:
         """Sleep so simulated time runs at `speed` x real time (for the viewer)."""
@@ -286,28 +349,50 @@ class Bench:
 
     def path_enters_zone(self, waypoints: list, samples: int = 25) -> bool:
         """Would the arm pass through the OT-2's working space going through these joint
-        poses in order (straight lines in joint space, as move_to does)? Checked on a
-        scratch copy of the model, so nothing moves."""
+        poses in order (straight lines in joint space, as move_to does)? A waypoint is a
+        joint pose, or (joint pose, rail position) on the centrifuge setup's rail.
+        Checked on a scratch copy of the model, so nothing moves."""
         d = self._scratch
-        qs = [np.asarray(q, float) for q in waypoints]
-        for a, b in zip(qs, qs[1:]):
+        here = float(self.d.qpos[self.rail_adr]) if self.has_rail else 0.0
+        pts = []
+        for w in waypoints:
+            q, r = (w if isinstance(w, tuple) else (w, None))
+            here = here if r is None else r
+            pts.append((np.asarray(q, float), here))
+        for (a, ra), (b, rb) in zip(pts, pts[1:]):
             for s in np.linspace(0.0, 1.0, samples):
                 d.qpos[self.qadr] = a + s * (b - a)
+                if self.has_rail:
+                    d.qpos[self.rail_adr] = ra + s * (rb - ra)
                 mujoco.mj_kinematics(self.m, d)
                 if self.arm_in_zone(d):
                     return True
         return False
 
     def move_path(self, src: str, dst: str) -> list:
-        """The joint poses a move_plate src -> dst goes through (the arm driver parks after slot 1)."""
-        path = [self.d.qpos[self.qadr].copy()]
-        path += [self.pose(src, "tuck"), self.pose(src, "above"), self.pose(src, "beside"),
-                 self.pose(src, "grasp"), self.pose(src, "above"), self.pose(src, "tuck")]
-        path += [self.pose(dst, "tuck"), self.pose(dst, "above"), self.pose(dst, "grasp"),
-                 self.pose(dst, "beside"), self.pose(dst, "above"), self.pose(dst, "tuck")]
-        if dst == W.OT2_SLOT_1:
-            path.append(self.pose(PARK_LOCATION, "tuck"))
+        """The joint poses a move_plate src -> dst goes through (the arm driver parks after slot 1),
+        each with its rail position."""
+        rs, rd = self.rail_of(src), self.rail_of(dst)
+        here = float(self.d.qpos[self.rail_adr]) if self.has_rail else 0.0
+        path = [(self.d.qpos[self.qadr].copy(), here)]
+        path += self._travel_path(here, rs)
+        path += [(self.pose(src, k), rs) for k in ("tuck", "above", "beside", "grasp", "above", "tuck")]
+        path += self._travel_path(rs, rd)
+        path += [(self.pose(dst, k), rd) for k in ("tuck", "above", "grasp", "beside", "above", "tuck")]
+        if dst in (W.OT2_SLOT_1, L.CENTRIFUGE_PLACE):
+            path += self._travel_path(rd, self.rail_of(PARK_LOCATION))
+            path.append((self.pose(PARK_LOCATION, "tuck"), self.rail_of(PARK_LOCATION)))
         return path
+
+    def _travel_path(self, r0: float, r1: float) -> list:
+        if r0 == r1:
+            return []
+        home = self.poses["home"]
+        return [(home, r0), (home, r1)]
+
+    def rail_of(self, location: str) -> float:
+        """Where the arm's carriage stands for a location (always 0 without a rail)."""
+        return location_rail(self.poses, location) if self.has_rail else 0.0
 
     def _watch_zone(self) -> None:
         if self.arm_in_zone():
@@ -349,25 +434,44 @@ class Bench:
 
     # --- motion -------------------------------------------------------------------------
 
-    def move_to(self, q, gripper: float | None = None, duration: float = MOVE_S) -> None:
-        """Glide the joint targets to q (smooth start and stop), then wait for the arm to arrive."""
+    def move_to(self, q, gripper: float | None = None, duration: float = MOVE_S, rail: float | None = None) -> None:
+        """Glide the joint targets to q (smooth start and stop), then wait for the arm to arrive.
+        rail: also slide the arm's carriage there (centrifuge setup)."""
         q = np.asarray(q, float)
         q0 = self.d.ctrl[self.arm_act].copy()
         g0 = float(self.d.ctrl[self.grip_act])
         g1 = g0 if gripper is None else gripper
+        r0 = float(self.d.ctrl[self.rail_act]) if self.has_rail else 0.0
+        r1 = r0 if rail is None or not self.has_rail else rail
         n = max(1, round(duration / self.dt))
         for k in range(1, n + 1):
             s = 0.5 - 0.5 * math.cos(math.pi * k / n)
             self.d.ctrl[self.arm_act] = q0 + s * (q - q0)
             self.d.ctrl[self.grip_act] = g0 + s * (g1 - g0)
+            if r1 != r0:
+                self.d.ctrl[self.rail_act] = r0 + s * (r1 - r0)
             self._run(self.dt)
         self._settle(q)
 
     def _settle(self, q) -> None:
         for _ in range(round(SETTLE_MAX_S / self.dt)):
-            if np.max(np.abs(self.d.qpos[self.qadr] - q)) < SETTLE_TOL and np.max(np.abs(self.d.qvel[self.vadr])) < 0.02:
+            if np.max(np.abs(self.d.qpos[self.qadr] - q)) < SETTLE_TOL and np.max(np.abs(self.d.qvel[self.vadr])) < 0.02 \
+                    and (not self.has_rail or (abs(self.d.qpos[self.rail_adr] - self.d.ctrl[self.rail_act]) < 0.0005
+                                               and abs(self.d.qvel[self.rail_vadr]) < 0.002)):
                 return
             self._run(self.dt)
+
+    def travel_to(self, location: str) -> None:
+        """Slide the arm's carriage to where it reaches `location` (centrifuge setup): fold
+        to "home" (facing the OT-2), slide, and stay folded. Nothing to do without a rail,
+        or when the carriage is already there."""
+        if not self.has_rail:
+            return
+        r = self.rail_of(location)
+        if abs(float(self.d.ctrl[self.rail_act]) - r) < 1e-9:
+            return
+        self.move_to(self.poses["home"], duration=CARRY_TURN_S)
+        self.move_to(self.poses["home"], duration=RAIL_S, rail=r)
 
     def pose(self, location: str, kind: str) -> list[float]:
         return self.poses["locations"][location][kind]["q"]
@@ -395,6 +499,171 @@ class Bench:
             self.d.ctrl[self.tray_act] = a + (0.5 - 0.5 * math.cos(math.pi * k / n)) * (b - a)
             self._run(self.dt)
         self._run(0.3)
+
+    # --- the centrifuge (centrifuge setup) ----------------------------------------------------
+    # The rotor is a rigid body on a hinge, turned by a torque-limited motor (scene.py); these
+    # methods are its controller. While the rotor turns, the plate rides locked in its carrier
+    # (the carrier's clamp): MuJoCo's soft contacts at a 5 ms step cannot hold a plate at the
+    # ~80 g of a spin, so it is carried with the carrier exactly instead. The liquid is not simulated.
+
+    def rotor_angle(self) -> float:
+        return float(self.d.qpos[self.rotor_adr]) if self.has_centrifuge else 0.0
+
+    def rotor_rpm(self) -> float:
+        return float(self.d.qvel[self.rotor_vadr]) * 60 / (2 * math.pi) if self.has_centrifuge else 0.0
+
+    def rotor_turning(self) -> bool:
+        """Is the rotor moving, or not yet back at its loading angle? (The arm must not reach in.)"""
+        if not self.has_centrifuge:
+            return False
+        if self.rotor_mode != "hold":
+            return True
+        return abs(self.d.qvel[self.rotor_vadr]) > STOPPED_RAD_S or abs(self.rotor_angle() - self.rotor_target) > INDEX_TOL
+
+    def lid_angle(self) -> float:
+        return float(self.d.qpos[self.lid_adr]) if self.has_centrifuge else 0.0
+
+    def set_lid(self, open_: bool) -> None:
+        """Swing the lid open (up and back) or shut, smoothly, like a motorised lid."""
+        a = float(self.d.ctrl[self.lid_act])
+        b = L.LID_OPEN if open_ else 0.0
+        n = max(1, round(LID_S / self.dt))
+        for k in range(1, n + 1):
+            self.d.ctrl[self.lid_act] = a + (0.5 - 0.5 * math.cos(math.pi * k / n)) * (b - a)
+            self._run(self.dt)
+        self._run(0.3)
+
+    def _rotor_control(self) -> None:
+        w = float(self.d.qvel[self.rotor_vadr])
+        if self.rotor_mode == "speed":
+            # the speed loop, plus the torque the drive knows the bearings and the air take
+            ff = ROTOR_DAMPING * self.rotor_ref + (ROTOR_FRICTION if self.rotor_ref > 0 else 0.0)
+            torque = SPEED_GAIN * (self.rotor_ref - w) + ff
+        elif self.rotor_mode == "hold":
+            torque = INDEX_GAIN * (self.rotor_target - self.rotor_angle()) - INDEX_DAMP * w
+        else:  # coast: the motor is cut
+            torque = 0.0
+        self.d.ctrl[self.rotor_act] = max(-CENTRIFUGE_TORQUE, min(CENTRIFUGE_TORQUE, torque))
+
+    def arm_near_centrifuge(self) -> bool:
+        """Is any part of the arm (or a plate it carries) over the centrifuge's bowl, or where the
+        lid swings? The lid must not close on it. Bounding boxes, so this errs on the side of "near"."""
+        if not self.has_centrifuge:
+            return False
+        cx, cy = L.ROTOR_CENTER
+        r = L.BOWL_R + L.BOWL_T + 0.01
+        lo = np.array([cx - r, cy - r, 0.0])
+        hi = np.array([cx + r, cy + r + 0.08, L.BOWL_TOP + 2 * r + 0.02])
+        g = self.arm_and_plate_geoms if self.holding else self.arm_geoms
+        box = self.m.geom_aabb[g]
+        rot = self.d.geom_xmat[g].reshape(-1, 3, 3)
+        centre = self.d.geom_xpos[g] + np.einsum("nij,nj->ni", rot, box[:, :3])
+        half = np.einsum("nij,nj->ni", np.abs(rot), box[:, 3:])
+        return bool(np.any(np.all((centre + half > lo) & (centre - half < hi), axis=1)))
+
+    def _lock_plate_to_rotor(self) -> None:
+        """The carrier's clamp closes on the plate: remember its pose in the rotor's frame."""
+        d = self.d
+        rot = d.xmat[self.rotor_body].reshape(3, 3)
+        pos = rot.T @ (d.xpos[self.plate_body] - d.xpos[self.rotor_body])
+        q_inv = np.zeros(4)
+        mujoco.mju_negQuat(q_inv, d.xquat[self.rotor_body])
+        quat = np.zeros(4)
+        mujoco.mju_mulQuat(quat, q_inv, d.xquat[self.plate_body])
+        self.plate_locked = (pos, quat)
+
+    def _carry_plate_on_rotor(self) -> None:
+        """After each physics step: put the locked plate where its carrier now is, moving with it."""
+        d, (pos, quat) = self.d, self.plate_locked
+        mujoco.mj_kinematics(self.m, d)
+        rot = d.xmat[self.rotor_body].reshape(3, 3)
+        centre = d.xpos[self.rotor_body]
+        p = centre + rot @ pos
+        q = np.zeros(4)
+        mujoco.mju_mulQuat(q, d.xquat[self.rotor_body], quat)
+        a, v = self.plate_adr, self.plate_vadr
+        w = float(d.qvel[self.rotor_vadr])
+        d.qpos[a:a + 3], d.qpos[a + 3:a + 7] = p, q
+        d.qvel[v:v + 3] = np.cross([0.0, 0.0, w], p - centre)  # the carrier's velocity at the plate
+        d.qvel[v + 3:v + 6] = [0.0, 0.0, w]  # (the plate lies flat, so its own z is the rotor's axis)
+        mujoco.mj_kinematics(self.m, d)
+
+    def _unlock_plate(self) -> None:
+        self.plate_locked = None
+
+    def spin(self, rpm: float, seconds_at_speed: float, stop: Callable[[], bool] | None = None) -> SpinReport:
+        """Spin the rotor: speed up at RAMP_RPM_PER_S to `rpm`, hold it for `seconds_at_speed`
+        (simulated), brake at the same rate, then index back to the loading angle. A plate in
+        the loading carrier is locked in for the spin. `stop()` True: the motor is cut and the
+        rotor left coasting (call coast_to_stop() to let it run down); the report says aborted.
+        seconds_at_speed may be math.inf (spin until stopped)."""
+        if self.plate_location() == L.CENTRIFUGE_PLACE:
+            self._lock_plate_to_rotor()
+        t0 = self.d.time
+        w_top = rpm * 2 * math.pi / 60
+        accel = RAMP_RPM_PER_S * 2 * math.pi / 60
+        stop = stop or (lambda: False)
+        report = SpinReport(rpm, 0.0, math.inf, 0.0, 0.0, 0.0)
+        self.rotor_mode, self.rotor_ref = "speed", 0.0
+
+        def step() -> bool:
+            if stop():
+                self.rotor_mode = "coast"
+                report.aborted = True
+                report.sim_seconds = self.d.time - t0
+                report.rpm_min_at_speed = 0.0 if report.rpm_min_at_speed == math.inf else report.rpm_min_at_speed
+                return False
+            self._step()
+            return True
+
+        while self.rotor_ref < w_top:  # speed up
+            self.rotor_ref = min(w_top, self.rotor_ref + accel * self.dt)
+            if not step():
+                return report
+        t_hold = self.d.time
+        while self.d.time - t_hold < seconds_at_speed - 1e-9:  # at speed
+            if not step():
+                return report
+            rpm_now = self.rotor_rpm()
+            report.rpm_min_at_speed = min(report.rpm_min_at_speed, rpm_now)
+            report.rpm_reached = rpm_now
+        report.seconds_at_speed = self.d.time - t_hold
+        while self.rotor_ref > 0:  # brake
+            self.rotor_ref = max(0.0, self.rotor_ref - accel * self.dt)
+            if not step():
+                return report
+        if not self._index(step):
+            return report
+        report.sim_seconds = self.d.time - t0
+        report.index_error_deg = math.degrees(self.rotor_angle() - self.rotor_target)
+        if report.rpm_min_at_speed == math.inf:
+            report.rpm_min_at_speed = 0.0
+        return report
+
+    def _index(self, step: Callable[[], bool]) -> bool:
+        """Bring the rotor to the nearest loading angle (a whole turn), hold it there, release the plate."""
+        self.rotor_target = 2 * math.pi * round(self.rotor_angle() / (2 * math.pi))
+        self.rotor_mode = "hold"
+        t0 = self.d.time
+        while self.rotor_turning() and self.d.time - t0 < INDEX_MAX_S:
+            if not step():
+                return False
+        if self.rotor_turning():
+            raise BenchError(f"the centrifuge rotor did not come back to its loading angle "
+                             f"({math.degrees(self.rotor_angle() - self.rotor_target):+.1f} deg off, simulation numbers)",
+                             code="ROTOR_NOT_INDEXED")
+        self._unlock_plate()
+        return True
+
+    def coast_to_stop(self) -> float:
+        """The motor is cut: let the rotor run down on its own (bearing friction and drag),
+        then index it to the loading angle. Returns the simulated seconds it took."""
+        t0 = self.d.time
+        self.rotor_mode = "coast"
+        while abs(self.d.qvel[self.rotor_vadr]) > 1.0:  # rad/s: then the indexer takes over
+            self._step()
+        self._index(lambda: (self._step(), True)[1])
+        return self.d.time - t0
 
     # --- gripper ----------------------------------------------------------------------------
 
@@ -456,11 +725,17 @@ class Bench:
     # --- where is the plate? ----------------------------------------------------------------
 
     def nest_now(self, name: str) -> L.Nest:
-        """A nest's current position (the reader tray moves when it slides in)."""
+        """A nest's current position (the reader tray moves when it slides in, the centrifuge's
+        carrier when the rotor turns)."""
         n = self.nests[name]
         if name == W.READER_TRAY:
             ty = self.d.xpos[self.tray_body][1]
             return L.Nest(n.name, n.x, ty, n.seat_z, n.yaw)
+        if name == L.CENTRIFUGE_PLACE:
+            a = self.rotor_angle()
+            cx, cy = L.ROTOR_CENTER
+            return L.Nest(n.name, cx + L.ROTOR_R * math.sin(a), cy - L.ROTOR_R * math.cos(a), n.seat_z, n.yaw + a,
+                          n.rail)
         return n
 
     def plate_location(self) -> str:
@@ -499,6 +774,7 @@ class Bench:
 
     def pick(self, src: str) -> None:
         g = self.poses["gripper"]
+        self.travel_to(src)
         self.move_to(self.pose(src, "tuck"), gripper=g["open"])
         self.move_to(self.pose(src, "above"), gripper=g["open"])
         self.move_to(self.pose(src, "beside"), duration=FINE_S)
@@ -515,6 +791,7 @@ class Bench:
 
     def place(self, dst: str) -> Placement:
         g = self.poses["gripper"]
+        self.travel_to(dst)
         self.move_to(self.pose(dst, "tuck"), duration=CARRY_TURN_S)
         self.move_to(self.pose(dst, "above"))
         self._landing = True
@@ -549,6 +826,7 @@ class Bench:
 
     def park(self) -> None:
         """Fold up at the hotel's tucked pose, clear of the OT-2 (the arm driver's "home")."""
+        self.travel_to(PARK_LOCATION)
         self.move_to(self.pose(PARK_LOCATION, "tuck"), duration=CARRY_TURN_S)
 
     def carry_partway(self, src: str, dst: str, fraction: float = 0.5) -> None:
@@ -580,14 +858,29 @@ class Bench:
 
     # --- the milestone-4 cycle -------------------------------------------------------------------
 
-    def run_cycle(self, on_stop: Callable[[str], None] | None = None) -> CycleReport:
-        """hotel -> OT-2 slot 1 -> reader (tray in, tray out) -> hotel."""
+    def run_cycle(self, on_stop: Callable[[str], None] | None = None, *, spin_rpm: float = 1000.0,
+                  spin_s: float = 10.0) -> CycleReport:
+        """hotel -> OT-2 slot 1 -> reader (tray in, tray out) -> hotel. On the centrifuge
+        setup the plate goes through the centrifuge after slot 1: lid open, plate in, arm
+        parked, lid closed, spin (spin_rpm for spin_s), lid open, plate out to the reader."""
         w0, t0 = time.perf_counter(), self.d.time
         stop = on_stop or (lambda _label: None)
         stop("start")
         self.move_plate(W.HOTEL, W.OT2_SLOT_1)
         stop("ot2_slot_1")
-        self.move_plate(W.OT2_SLOT_1, W.READER_TRAY)
+        src = W.OT2_SLOT_1
+        if self.has_centrifuge:
+            self.park()
+            self.set_lid(True)
+            self.move_plate(W.OT2_SLOT_1, L.CENTRIFUGE_PLACE)
+            self.park()  # out of the lid's way
+            self.set_lid(False)
+            stop("centrifuge_closed")
+            self.report.spins.append(self.spin(spin_rpm, spin_s).as_dict())
+            self.set_lid(True)
+            stop("centrifuge_spun")
+            src = L.CENTRIFUGE_PLACE
+        self.move_plate(src, W.READER_TRAY)
         self.go_home()
         self.set_tray(closed=True)  # the reader would measure here
         if self.plate_location() != W.READER_TRAY:

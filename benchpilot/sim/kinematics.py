@@ -20,6 +20,12 @@ plate, and the moving jaw is aimed GRIP_SQUEEZE past touch; its motor's force li
 sets how hard it squeezes.
 
 Re-teach after changing the bench layout:  python -m benchpilot.sim teach
+(and  python -m benchpilot.sim teach --setup centrifuge  for the bench with the centrifuge).
+
+The centrifuge setup (layout.py) keeps the standard setup's poses for the hotel, OT-2 slot 1
+and the reader, copied unchanged from sim/taught_poses.yaml (at the rail's front stop the arm
+stands where it does in the standard setup), and solves only the centrifuge's poses, with the
+arm's carriage slid back along its rail. Every path is then checked again in its own model.
 """
 
 from __future__ import annotations
@@ -33,9 +39,15 @@ import yaml
 
 from . import layout as L
 from .clearance import signed_distance
-from .scene import ARM, ROOT, build_model
+from .scene import ARM, LID_JOINT, RAIL_JOINT, ROOT, build_model
 
 POSES_FILE = ROOT / "sim" / "taught_poses.yaml"
+
+
+def poses_file(setup: str = "standard") -> Path:
+    """Where a setup's taught poses live: sim/taught_poses.yaml (standard), sim/taught_poses_<setup>.yaml."""
+    L.check_setup(setup)
+    return POSES_FILE if setup == "standard" else ROOT / "sim" / f"taught_poses_{setup}.yaml"
 ARM_JOINTS = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll"]
 GRIPPER = "gripper"
 FIXED_TIP, MOVING_TIP = "fixed_jaw_sph_tip1", "moving_jaw_sph_tip1"
@@ -61,9 +73,17 @@ HOME = [0.0, *TUCK, 0.0]  # [layout] resting pose: tucked, facing the OT-2
 
 
 class ArmKinematics:
-    def __init__(self, model: mujoco.MjModel | None = None) -> None:
-        self.m = model or build_model()
+    def __init__(self, model: mujoco.MjModel | None = None, setup: str = "standard") -> None:
+        self.m = model or build_model(setup)
+        names = {self.m.joint(i).name for i in range(self.m.njnt)}
+        # centrifuge setup: the arm's carriage position (set `rail` before solving a location), and
+        # the lid stands open whenever the arm works (the centrifuge only lets the arm in then)
+        self.rail_adr = self.m.joint(RAIL_JOINT).qposadr[0] if RAIL_JOINT in names else None
+        self.rail = 0.0
+        # (not by changing qpos0: MuJoCo measures a hinge's angle from qpos0)
+        self.lid_adr = self.m.joint(LID_JOINT).qposadr[0] if LID_JOINT in names else None
         self.d = mujoco.MjData(self.m)
+        self._set_rail(self.d)
         self.qadr = [self.m.joint(j).qposadr[0] for j in ARM_JOINTS]
         self.gadr = self.m.joint(GRIPPER).qposadr[0]
         self.lo = np.array([self.m.joint(j).range[0] for j in ARM_JOINTS])
@@ -81,10 +101,18 @@ class ArmKinematics:
 
     # --- forward kinematics -------------------------------------------------------
 
+    def _set_rail(self, d: mujoco.MjData) -> None:
+        """The carriage where `rail` says, and the centrifuge's lid open."""
+        if self.rail_adr is not None:
+            d.qpos[self.rail_adr] = self.rail
+        if self.lid_adr is not None:
+            d.qpos[self.lid_adr] = L.LID_OPEN
+
     def fk(self, q, gripper: float) -> dict[str, np.ndarray]:
         d = self.d
         d.qpos[self.qadr] = q
         d.qpos[self.gadr] = gripper
+        self._set_rail(d)
         mujoco.mj_kinematics(self.m, d)
         tf, tm = d.geom(FIXED_TIP).xpos.copy(), d.geom(MOVING_TIP).xpos.copy()
         wrist = d.body("gripper").xpos.copy()
@@ -98,6 +126,7 @@ class ArmKinematics:
         d.qpos[:] = self.m.qpos0
         d.qpos[self.qadr] = q
         d.qpos[self.gadr] = gripper
+        self._set_rail(d)
         a = self.plate_adr
         d.qpos[a:a + 3] = [nest.x, nest.y, nest.plate_center_z]
         d.qpos[a + 3:a + 7] = [math.cos(nest.yaw / 2), 0, 0, math.sin(nest.yaw / 2)]
@@ -186,6 +215,7 @@ class ArmKinematics:
         d.qpos[:] = self.m.qpos0
         d.qpos[self.qadr] = q
         d.qpos[self.gadr] = gripper
+        self._set_rail(d)
         mujoco.mj_forward(self.m, d)
         hits = []
         for i in range(d.ncon):
@@ -226,8 +256,11 @@ def _place_fixed_jaw(kin: ArmKinematics, nest: L.Nest, ref_g: float) -> tuple[np
     return q, target, out
 
 
-def teach(path: Path = POSES_FILE) -> dict:
+def teach(path: Path | None = None, setup: str = "standard") -> dict:
     """Solve and save every taught pose. Returns the saved data."""
+    path = path or poses_file(setup)
+    if setup != "standard":
+        return _teach_setup(path, setup)
     kin = ArmKinematics()
     ref_g = kin.gripper_for_gap(L.PLATE_Y)  # poses are solved with the jaw tips at the plate's width
     open_g = kin.gripper_for_gap(L.PLATE_Y + OPEN_EXTRA)
@@ -241,87 +274,144 @@ def teach(path: Path = POSES_FILE) -> dict:
         "locations": {},
     }
     for name, nest in L.nests().items():
-        q_grasp, t_grasp, out_dir = _place_fixed_jaw(kin, nest, ref_g)
-        targets = {"grasp": t_grasp, "beside": t_grasp + APPROACH_CLEAR * out_dir,
-                   "above": t_grasp + np.array([0.0, 0.0, ABOVE_HEIGHT])}
-        poses = {}
-        for kind, t in targets.items():
-            q, r = (q_grasp, 0.0) if kind == "grasp" else kin.solve(t, nest.short_axis, ref_g, start=q_grasp)
-            f = kin.fk(q, ref_g)
-            c = f["closing"][:2] / np.linalg.norm(f["closing"][:2])
-            yaw_err = math.degrees(math.asin(max(-1, min(1, c[0] * nest.short_axis[1] - c[1] * nest.short_axis[0]))))
-            tilt = math.degrees(math.acos(max(-1, min(1, -f["approach"][2]))))
-            poses[kind] = {
-                "q": [round(float(v), 6) for v in q],
-                "target_m": [round(float(v), 5) for v in t],
-                "position_error_mm": round(float(np.linalg.norm(f["tcp"] - np.array(t))) * 1000, 3),
-                "tilt_deg": round(tilt, 3),
-                "jaw_yaw_error_deg": round(yaw_err, 3),
-            }
-        a = poses["above"]["q"]
-        poses["tuck"] = {"q": [a[0], *TUCK, a[4]]}  # same turn and wrist roll as "above", arm folded in
-        g = poses["grasp"]["q"]
-        touch = kin.grip_for_squeeze(g, nest, 0.0, open_g)
-        grip = kin.grip_for_squeeze(g, nest, GRIP_SQUEEZE, open_g)
-        kin.pose_with_plate(g, open_g, nest)
-        open_clear = kin.clearance_to_plate(kin.moving_jaw_geoms)
-        kin.pose_with_plate(g, grip, nest)
-        poses["grip"] = {
-            "q": round(float(grip), 6),
-            "touch_q": round(float(touch), 6),
-            "fixed_jaw_clearance_mm": round(kin.clearance_to_plate(kin.fixed_side_geoms) * 1000, 3),
-            "moving_jaw_squeeze_mm": round(-kin.clearance_to_plate(kin.moving_jaw_geoms) * 1000, 3),
-            "moving_jaw_clearance_open_mm": round(open_clear * 1000, 2),
-        }
-        out["locations"][name] = poses
+        out["locations"][name] = _teach_location(kin, nest, ref_g, open_g)
     # the most-closed grip, for checking paths with the jaws closed
     out["gripper"]["grasp"] = min(p["grip"]["q"] for p in out["locations"].values())
     out["paths_checked"] = check_paths(kin, out)
     out["approach_min_clearance_mm"] = round(check_approach(kin, out) * 1000, 2)
-    path.write_text("# Taught poses for the simulated SO-101. Generated; do not edit by hand.\n"
-                    + yaml.safe_dump(out, sort_keys=False), encoding="utf-8")
+    _write(path, out)
     return out
 
 
-def path_segments(poses: dict) -> list[tuple[str, list[float], list[float]]]:
-    """Every straight joint-space move the bench makes (see bench.py)."""
+def _write(path: Path, out: dict) -> None:
+    path.write_text("# Taught poses for the simulated SO-101. Generated; do not edit by hand.\n"
+                    + yaml.safe_dump(out, sort_keys=False), encoding="utf-8")
+
+
+def _teach_setup(path: Path, setup: str) -> dict:
+    """A setup with extra places (the centrifuge): the standard poses unchanged, plus the new
+    places solved in this setup's own model, then every path and approach checked in it."""
+    base = load_poses(POSES_FILE)
+    kin = ArmKinematics(setup=setup)
+    ref_g, open_g = base["gripper"]["reference"], base["gripper"]["open"]
+    out = {k: v for k, v in base.items() if k not in ("paths_checked", "approach_min_clearance_mm")}
+    out["note"] = (f"SIMULATION NUMBERS. Setup '{setup}': the standard poses copied unchanged from "
+                   f"{POSES_FILE.name}, plus the new places solved by IK (python -m benchpilot.sim teach --setup {setup}).")
+    out["setup"] = setup
+    out["locations"] = dict(base["locations"])
+    standard = set(L.nests())
+    for name, nest in L.nests(setup).items():
+        if name in standard:
+            continue
+        kin.rail = nest.rail
+        out["locations"][name] = _teach_location(kin, nest, ref_g, open_g)
+        out["locations"][name]["rail"] = nest.rail
+        kin.rail = 0.0
+    out["gripper"] = dict(base["gripper"])
+    out["gripper"]["grasp"] = min(p["grip"]["q"] for p in out["locations"].values())
+    out["paths_checked"] = check_paths(kin, out)
+    out["approach_min_clearance_mm"] = round(check_approach(kin, out, setup) * 1000, 2)
+    _write(path, out)
+    return out
+
+
+def _teach_location(kin: ArmKinematics, nest: L.Nest, ref_g: float, open_g: float) -> dict:
+    """Every taught pose for one place: grasp, beside, above, tuck and the grip."""
+    q_grasp, t_grasp, out_dir = _place_fixed_jaw(kin, nest, ref_g)
+    targets = {"grasp": t_grasp, "beside": t_grasp + APPROACH_CLEAR * out_dir,
+               "above": t_grasp + np.array([0.0, 0.0, ABOVE_HEIGHT])}
+    poses = {}
+    for kind, t in targets.items():
+        q, r = (q_grasp, 0.0) if kind == "grasp" else kin.solve(t, nest.short_axis, ref_g, start=q_grasp)
+        f = kin.fk(q, ref_g)
+        c = f["closing"][:2] / np.linalg.norm(f["closing"][:2])
+        yaw_err = math.degrees(math.asin(max(-1, min(1, c[0] * nest.short_axis[1] - c[1] * nest.short_axis[0]))))
+        tilt = math.degrees(math.acos(max(-1, min(1, -f["approach"][2]))))
+        poses[kind] = {
+            "q": [round(float(v), 6) for v in q],
+            "target_m": [round(float(v), 5) for v in t],
+            "position_error_mm": round(float(np.linalg.norm(f["tcp"] - np.array(t))) * 1000, 3),
+            "tilt_deg": round(tilt, 3),
+            "jaw_yaw_error_deg": round(yaw_err, 3),
+        }
+    a = poses["above"]["q"]
+    poses["tuck"] = {"q": [a[0], *TUCK, a[4]]}  # same turn and wrist roll as "above", arm folded in
+    g = poses["grasp"]["q"]
+    touch = kin.grip_for_squeeze(g, nest, 0.0, open_g)
+    grip = kin.grip_for_squeeze(g, nest, GRIP_SQUEEZE, open_g)
+    kin.pose_with_plate(g, open_g, nest)
+    open_clear = kin.clearance_to_plate(kin.moving_jaw_geoms)
+    kin.pose_with_plate(g, grip, nest)
+    poses["grip"] = {
+        "q": round(float(grip), 6),
+        "touch_q": round(float(touch), 6),
+        "fixed_jaw_clearance_mm": round(kin.clearance_to_plate(kin.fixed_side_geoms) * 1000, 3),
+        "moving_jaw_squeeze_mm": round(-kin.clearance_to_plate(kin.moving_jaw_geoms) * 1000, 3),
+        "moving_jaw_clearance_open_mm": round(open_clear * 1000, 2),
+    }
+    return poses
+
+
+def location_rail(poses: dict, name: str) -> float:
+    """Where the arm's carriage stands for a location (0: the rail's front stop, or no rail)."""
+    return float(poses["locations"][name].get("rail", 0.0))
+
+
+def path_segments(poses: dict) -> list[tuple]:
+    """Every straight joint-space move the bench makes (see bench.py), as (label, from, to), or
+    (label, from, to, rail from, rail to) where the arm's carriage is not at the rail's front stop.
+    Between places on different rail stops the arm folds to "home" (facing the OT-2), slides,
+    then turns to the next place."""
     locs = poses["locations"]
     segs = []
+
+    def seg(label, a, b, ra=0.0, rb=0.0):
+        segs.append((label, a, b) if ra == 0.0 and rb == 0.0 else (label, a, b, ra, rb))
+
+    rails = sorted({location_rail(poses, n) for n in locs})
     for name, p in locs.items():
-        segs.append((f"home -> {name} tuck", poses["home"], p["tuck"]["q"]))
-        segs.append((f"{name} tuck -> above", p["tuck"]["q"], p["above"]["q"]))
-        segs.append((f"{name} above -> grasp", p["above"]["q"], p["grasp"]["q"]))
-        segs.append((f"{name} above -> beside", p["above"]["q"], p["beside"]["q"]))
-        segs.append((f"{name} beside -> grasp", p["beside"]["q"], p["grasp"]["q"]))
-        segs.append((f"{name} tuck -> home", p["tuck"]["q"], poses["home"]))
+        r = location_rail(poses, name)
+        seg(f"home -> {name} tuck", poses["home"], p["tuck"]["q"], r, r)
+        seg(f"{name} tuck -> above", p["tuck"]["q"], p["above"]["q"], r, r)
+        seg(f"{name} above -> grasp", p["above"]["q"], p["grasp"]["q"], r, r)
+        seg(f"{name} above -> beside", p["above"]["q"], p["beside"]["q"], r, r)
+        seg(f"{name} beside -> grasp", p["beside"]["q"], p["grasp"]["q"], r, r)
+        seg(f"{name} tuck -> home", p["tuck"]["q"], poses["home"], r, r)
         for other, p2 in locs.items():
-            if other != name:
-                segs.append((f"{name} tuck -> {other} tuck", p["tuck"]["q"], p2["tuck"]["q"]))
+            if other != name and location_rail(poses, other) == r:
+                seg(f"{name} tuck -> {other} tuck", p["tuck"]["q"], p2["tuck"]["q"], r, r)
+    for ra, rb in zip(rails, rails[1:]):
+        seg(f"slide along the rail {ra:+.2f} -> {rb:+.2f} m", poses["home"], poses["home"], ra, rb)
     return segs
 
 
 def check_paths(kin: ArmKinematics, poses: dict, samples: int = 61) -> int:
     """Sample every move with the jaws open and closed; raise if the arm would touch the bench."""
     g = poses["gripper"]
-    for label, a, b in path_segments(poses):
+    for label, a, b, *rails in path_segments(poses):
         a, b = np.asarray(a), np.asarray(b)
+        ra, rb = rails or (0.0, 0.0)
         for gr in (g["open"], g["grasp"]):
             for s in np.linspace(0, 1, samples):
+                kin.rail = ra + s * (rb - ra)
                 hits = kin.arm_hits_bench(a + s * (b - a), gr)
                 if hits:
+                    kin.rail = 0.0
                     raise RuntimeError(f"path {label} would hit {sorted(set(hits))} at {s:.0%} of the way")
+    kin.rail = 0.0
     return len(path_segments(poses))
 
 
-def check_approach(kin: ArmKinematics, poses: dict, samples: int = 41) -> float:
+def check_approach(kin: ArmKinematics, poses: dict, setup: str = "standard", samples: int = 41) -> float:
     """Coming down to an unheld plate in its nest (above -> beside -> grasp, jaws open), and
     leaving it (the same, backwards): the nearest any arm part gets to the plate (m).
     Raises if an arm part would touch the plate on the way (milestone 12: the finger pads
     reach down beside it)."""
     worst = math.inf
     g = poses["gripper"]["open"]
-    for name, nest in L.nests().items():
+    for name, nest in L.nests(setup).items():
         p = poses["locations"][name]
+        kin.rail = nest.rail
         for a, b in ((p["above"]["q"], p["beside"]["q"]), (p["beside"]["q"], p["grasp"]["q"])):
             a, b = np.asarray(a), np.asarray(b)
             for s in np.linspace(0, 1, samples):
@@ -330,10 +420,12 @@ def check_approach(kin: ArmKinematics, poses: dict, samples: int = 41) -> float:
                 if gap <= 0:
                     raise RuntimeError(f"{name}: the arm would touch the plate coming down ({gap * 1000:.2f} mm)")
                 worst = min(worst, gap)
+    kin.rail = 0.0
     return worst
 
 
 def load_poses(path: Path = POSES_FILE) -> dict:
     if not path.is_file():
-        raise FileNotFoundError(f"{path} missing: run  python -m benchpilot.sim teach")
+        how = "" if path == POSES_FILE else f" --setup {path.stem.removeprefix('taught_poses_')}"
+        raise FileNotFoundError(f"{path} missing: run  python -m benchpilot.sim teach{how}")
     return yaml.safe_load(path.read_text(encoding="utf-8"))

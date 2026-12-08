@@ -61,6 +61,17 @@ FIXED_PAD = ([-0.00598, -0.00053, -0.10751], [0.69659, 0.11667, -0.13076, -0.695
 MOVING_PAD = ([-0.01446, -0.07652, 0.01891], [-0.31499, 0.63911, 0.31818, 0.62536])
 PAD_RGBA = [0.15, 0.15, 0.17, 1]
 
+# Centrifuge setup (layout.py): joint names and the rotor's physics [approx], simulation numbers
+RAIL_JOINT = "arm_rail"
+ROTOR_JOINT = "centrifuge_spin"
+LID_JOINT = "centrifuge_lid"
+CENTRIFUGE_TORQUE = 1.5  # N*m: the rotor motor's torque limit
+ROTOR_DAMPING = 2e-4  # N*m per rad/s: air drag and bearing loss
+ROTOR_FRICTION = 0.04  # N*m: bearing friction; with the drag, a cut motor coasts down from 1000 rpm in ~15 s
+# every body that is part of the bench (not the arm, not the plate)
+BENCH_BODIES = frozenset({"world", "ot2", "hotel", "reader", "reader_tray",
+                          "centrifuge", "centrifuge_rotor", "centrifuge_lid"})
+
 GREY = [0.75, 0.76, 0.78, 1]
 DARK = [0.25, 0.27, 0.30, 1]
 OT2_FRAME = [0.85, 0.86, 0.88, 0.35]  # see-through so the deck is visible
@@ -98,9 +109,12 @@ def _clips(body, prefix, cx, cy, seat_z, yaw, rgba=CLIP):
             _box(body, f"{prefix}_clip{i}{j}", (wx, wy, z), half, rgba, quat=_quat_yaw(yaw))
 
 
-def build_spec() -> mujoco.MjSpec:
+def build_spec(setup: str = "standard") -> mujoco.MjSpec:
+    """The bench model. setup "standard": milestones 4-12. setup "centrifuge": the same bench,
+    plus the arm's rail and the centrifuge (layout.py says why the rail)."""
+    L.check_setup(setup)
     spec = mujoco.MjSpec.from_file(str(SO101_SCENE))
-    spec.modelname = "benchpilot_bench"
+    spec.modelname = "benchpilot_bench" if setup == "standard" else f"benchpilot_bench_{setup}"
     spec.visual.global_.offwidth = 1280  # room for off-screen snapshots
     spec.visual.global_.offheight = 960
     wb = spec.worldbody
@@ -110,9 +124,12 @@ def build_spec() -> mujoco.MjSpec:
     # a round post under the arm; its top stops just under the arm base's mesh, which reaches
     # 2.4 mm below the base's own origin
     ped_top = L.ARM_BASE_Z - 0.0025
-    ped = wb.add_geom(type=mujoco.mjtGeom.mjGEOM_CYLINDER, name="arm_pedestal", pos=[0, 0, ped_top / 2],
-                      size=[0.04, ped_top / 2, 0], rgba=DARK)
-    ped.contype = ped.conaffinity = BENCH
+    if setup == "standard":
+        ped = wb.add_geom(type=mujoco.mjtGeom.mjGEOM_CYLINDER, name="arm_pedestal", pos=[0, 0, ped_top / 2],
+                          size=[0.04, ped_top / 2, 0], rgba=DARK)
+        ped.contype = ped.conaffinity = BENCH
+    else:
+        _add_rail(spec, ped_top)
 
     # --- OT-2 -----------------------------------------------------------------
     ot2 = wb.add_body(name="ot2")
@@ -198,13 +215,15 @@ def build_spec() -> mujoco.MjSpec:
 
     # the tray runs on its slide joint; its parts never need to push on the housing
     spec.add_exclude(bodyname1="reader", bodyname2="reader_tray")
+    if setup == "centrifuge":
+        _add_centrifuge(spec)
 
     # the arm's collision shapes collide with the bench and with the plate
     for geom in spec.geoms:
         if geom.name.startswith(("plate", "well_")) or geom.contype == 0:
             continue
         body = geom.parent.name
-        if body in {"world", "ot2", "hotel", "reader", "reader_tray"}:
+        if body in BENCH_BODIES:
             continue
         geom.contype = geom.conaffinity = ARM
         if body in {"gripper", "moving_jaw_so101_v1"}:
@@ -228,10 +247,100 @@ def build_spec() -> mujoco.MjSpec:
     return spec
 
 
-def build_model() -> mujoco.MjModel:
-    return build_spec().compile()
+def _add_rail(spec: mujoco.MjSpec, ped_top: float) -> None:
+    """Centrifuge setup: the arm's post rides a carriage on a rail along x. At the rail's front
+    stop (0) the arm stands exactly where it does in the standard setup."""
+    wb = spec.worldbody
+    x0, x1 = -L.RAIL_TRAVEL - 0.06, 0.06
+    _box(wb, "arm_rail", ((x0 + x1) / 2, 0, L.RAIL_TOP / 2), ((x1 - x0) / 2, 0.03, L.RAIL_TOP / 2), GREY)
+    base = spec.body("base")
+    j = base.add_joint(name=RAIL_JOINT, type=mujoco.mjtJoint.mjJNT_SLIDE, axis=[1, 0, 0],
+                       range=[-L.RAIL_TRAVEL, 0])
+    j.damping = [20.0, 0.0, 0.0]
+    j.armature = 0.0
+    j.frictionloss = 0.0
+    bottom = L.RAIL_TOP + 0.002  # the carriage rides 2 mm clear of the rail
+    h = (ped_top - bottom) / 2
+    ped = base.add_geom(type=mujoco.mjtGeom.mjGEOM_CYLINDER, name="arm_pedestal",
+                        pos=[0, 0, bottom + h - L.ARM_BASE_Z], size=[0.04, h, 0], rgba=DARK)
+    ped.contype = ped.conaffinity = BENCH  # set to the arm's bits with the other moving arm parts below
+    ped.group = 0
+    act = spec.add_actuator(name=RAIL_JOINT, target=RAIL_JOINT, trntype=mujoco.mjtTrn.mjTRN_JOINT)
+    act.set_to_position(kp=3000, kv=300)
+    act.ctrlrange = [-L.RAIL_TRAVEL, 0]
 
 
-def write_xml(path: Path) -> None:
+def _add_centrifuge(spec: mujoco.MjSpec) -> None:
+    """A compact benchtop plate centrifuge: a bowl, a two-carrier rotor on a motor, a lid.
+
+    Physics: the rotor is a rigid body on a hinge, turned by a motor with a torque limit
+    (CENTRIFUGE_TORQUE); bench.py runs its speed and indexing control. The lid is a rigid
+    body on a hinge with a position servo. Every part is collidable. The balance plate opposite
+    the loading carrier is part of the rotor (the plan's counterbalance). The liquid in the
+    wells is not simulated (MuJoCo has no fluids)."""
+    wb = spec.worldbody
+    cx, cy = L.ROTOR_CENTER
+    seat = L.CENTRIFUGE_SEAT_Z
+    housing = wb.add_body(name="centrifuge", pos=[cx, cy, 0])
+    body_rgba, rim_rgba = [0.88, 0.89, 0.92, 1], [0.55, 0.58, 0.62, 1]
+    outer = L.BOWL_R + L.BOWL_T
+    floor_top = 0.030  # the bowl's floor; the rotor's hub stands on it
+    _cyl(housing, "centrifuge_base", (0, 0, floor_top / 2), outer, floor_top / 2, body_rgba)
+    n = 24  # the round wall as 24 flat panels
+    for k in range(n):
+        a = 2 * math.pi * k / n
+        r = L.BOWL_R + L.BOWL_T / 2
+        half_w = (L.BOWL_R + L.BOWL_T) * math.tan(math.pi / n) + 0.0005
+        _box(housing, f"centrifuge_wall{k}", (r * math.cos(a), r * math.sin(a), (floor_top + L.BOWL_TOP) / 2),
+             (L.BOWL_T / 2, half_w, (L.BOWL_TOP - floor_top) / 2), rim_rgba, quat=_quat_yaw(a))
+    # the rotor: a hub on a spindle, a bar, two flat plate carriers with corner clips
+    rotor = housing.add_body(name="centrifuge_rotor", pos=[0, 0, 0])
+    spin = rotor.add_joint(name=ROTOR_JOINT, type=mujoco.mjtJoint.mjJNT_HINGE, axis=[0, 0, 1])
+    spin.damping = [ROTOR_DAMPING, 0.0, 0.0]
+    spin.frictionloss = ROTOR_FRICTION
+    spin.armature = 0.0
+    hub = _cyl(rotor, "centrifuge_hub", (0, 0, (floor_top + seat - 0.008) / 2 + 0.001), 0.02,
+               (seat - 0.008 - floor_top) / 2 - 0.001, DARK)
+    hub.mass = 0.3
+    bar = _box(rotor, "centrifuge_rotor_bar", (0, 0, seat - 0.006), (0.012, L.ROTOR_R + 0.03, 0.002), DARK)
+    bar.mass = 0.2
+    for k, sy in enumerate((-1, 1)):  # carrier 0 faces the arm at the loading angle (rotor angle 0)
+        c = _box(rotor, f"centrifuge_carrier{k}", (0, sy * L.ROTOR_R, seat - 0.002), (0.069, 0.048, 0.002),
+                 [0.30, 0.30, 0.33, 1])
+        c.mass = 0.1
+        _clips(rotor, f"centrifuge_carrier{k}", 0.0, sy * L.ROTOR_R, seat, 0.0)
+    bal = _box(rotor, "centrifuge_balance_plate", (0, L.ROTOR_R, seat + L.PLATE_Z / 2),
+               (L.PLATE_X / 2, L.PLATE_Y / 2, L.PLATE_Z / 2), [0.80, 0.70, 0.45, 1])
+    bal.mass = L.PLATE_MASS
+    motor = spec.add_actuator(name=ROTOR_JOINT, target=ROTOR_JOINT, trntype=mujoco.mjtTrn.mjTRN_JOINT)
+    motor.ctrlrange = [-CENTRIFUGE_TORQUE, CENTRIFUGE_TORQUE]  # a plain motor: bench.py sets its torque
+    # the lid: a disc hinged at the far side of the rim (away from the arm), opening up and back
+    lid = housing.add_body(name="centrifuge_lid", pos=[0, outer, L.BOWL_TOP])
+    hinge = lid.add_joint(name=LID_JOINT, type=mujoco.mjtJoint.mjJNT_HINGE, axis=[1, 0, 0],
+                          range=[L.LID_OPEN - 0.05, 0])
+    hinge.damping = [0.05, 0.0, 0.0]
+    d = _cyl(lid, "centrifuge_lid_disc", (0, -outer, 0.004), outer, 0.004, [0.45, 0.65, 0.85, 0.55])
+    d.mass = 0.3
+    _box(lid, "centrifuge_lid_handle", (0, -2 * outer + 0.012, 0.014), (0.03, 0.006, 0.006), DARK)
+    servo = spec.add_actuator(name=LID_JOINT, target=LID_JOINT, trntype=mujoco.mjtTrn.mjTRN_JOINT)
+    servo.set_to_position(kp=8, kv=0.8)
+    servo.ctrlrange = [L.LID_OPEN, 0]
+    for a, b in (("centrifuge", "centrifuge_rotor"), ("centrifuge", "centrifuge_lid"),
+                 ("centrifuge_rotor", "centrifuge_lid")):
+        spec.add_exclude(bodyname1=a, bodyname2=b)
+
+
+def _cyl(body, name, center, radius, half_h, rgba, bits=BENCH):
+    g = body.add_geom(type=mujoco.mjtGeom.mjGEOM_CYLINDER, name=name, pos=list(center), size=[radius, half_h, 0],
+                      rgba=list(rgba))
+    g.contype = g.conaffinity = bits
+    return g
+
+
+def build_model(setup: str = "standard") -> mujoco.MjModel:
+    return build_spec(setup).compile()
+
+
+def write_xml(path: Path, setup: str = "standard") -> None:
     """Save the assembled bench as one MJCF file (for inspection; the code builds it fresh each time)."""
-    path.write_text(build_spec().to_xml(), encoding="utf-8")
+    path.write_text(build_spec(setup).to_xml(), encoding="utf-8")
