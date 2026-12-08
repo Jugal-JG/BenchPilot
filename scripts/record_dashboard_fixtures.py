@@ -5,7 +5,10 @@
 Runs the water run twice with the stand-in machines through the real API and
 WebSocket (one run DONE, one with an injected drop_plate fault) and saves every
 pushed message, plus /api/plans and /api/faults and two answers of the plan
-assistant's checker (a good draft, and one with an impossible volume). The dashboard's tests replay
+assistant's checker (a good draft, and one with an impossible volume). It also runs the spin
+plan on the MuJoCo bench with the centrifuge and keeps a sample of the 3D view's messages
+(ws_bench_spin.json) and the parts of that bench's scene the 3D logic needs
+(scene_centrifuge_meta.json; the meshes are left out). The dashboard's tests replay
 these messages, so they test against the API's real format. Re-run this after
 changing the API's messages. Every number in them is a simulation number.
 """
@@ -68,6 +71,16 @@ def main() -> int:
             "ws_done.json": record(client, fast),
             "ws_plate_dropped.json": record(client, {**fast, "faults": ["arm_ot2_to_reader:drop_plate"]}),
         }
+        spin = record(client, {"plan": "water_spin_run", "arm": "mujoco", "ot2": "fake"})
+        bench = [m for m in spin if m["type"] == "bench"]
+        spun = [m for m in bench if m.get("rpm", 0) > 900]
+        keep = {id(m) for m in bench[:: max(1, len(bench) // 50)]} | {id(m) for m in spun[:: max(1, len(spun) // 10)]}
+        runs["ws_bench_spin.json"] = [m for m in spin if m["type"] != "bench" or id(m) in keep]
+        from benchpilot.sim.view3d import scene_for_browser
+
+        scene = scene_for_browser(setup="centrifuge")
+        meta = {k: scene[k] for k in ("simulated", "setup", "bodies", "dynamic", "wells", "frame_dt", "camera", "rotor")}
+        (OUT / "scene_centrifuge_meta.json").write_text(json.dumps(meta, indent=1) + "\n", encoding="utf-8")
         for name, messages in runs.items():
             (OUT / name).write_text(json.dumps(messages, indent=1) + "\n", encoding="utf-8")
         (OUT / "plans.json").write_text(json.dumps(client.get("/api/plans").json(), indent=1) + "\n")

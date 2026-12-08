@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "./api.ts";
+import { BenchFeed } from "./bench3d.ts";
+import type { Setup } from "./bench3d.ts";
 import { AssistantPanel } from "./components/AssistantPanel.tsx";
+import { BenchView } from "./components/BenchView.tsx";
 import { HistoryPanel } from "./components/HistoryPanel.tsx";
 import { LaunchPanel } from "./components/LaunchPanel.tsx";
 import { RunPanel } from "./components/RunPanel.tsx";
@@ -8,7 +11,9 @@ import type { FaultMenu, HistoryEntry, PlanInfo, RunOptions, RunView } from "./t
 import { useLive } from "./useLive.ts";
 
 export function App() {
-  const [live, dispatch] = useLive();
+  const [feed] = useState(() => new BenchFeed());
+  const [live, dispatch] = useLive(feed);
+  const [idleSetup, setIdleSetup] = useState<Setup>("standard");
   const [plans, setPlans] = useState<PlanInfo[]>([]);
   const [menu, setMenu] = useState<FaultMenu | null>(null);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
@@ -88,12 +93,12 @@ export function App() {
       )}
       <main>
         <div className="col-left">
-          <LaunchPanel plans={plans} menu={menu} busy={live.busy} onLaunch={launch} />
+          <LaunchPanel plans={plans} menu={menu} busy={live.busy} onLaunch={launch} onBench={setIdleSetup} />
           <AssistantPanel onSaved={refreshPlans} />
           <HistoryPanel history={history} selected={past?.run_id ?? live.run?.run_id ?? null}
                         onOpen={open} onRefresh={refreshHistory} />
         </div>
-        <div className="col-main">
+        <div className="col-main side-by-side">
           {past ? (
             <RunPanel run={past} events={past.events ?? []} live={false} categories={menu?.categories ?? {}}
                       onBackToLive={() => setPast(null)} />
@@ -101,10 +106,13 @@ export function App() {
             <RunPanel run={live.run} events={live.events} live categories={menu?.categories ?? {}}
                       onAbort={abort} aborting={aborting} />
           )}
+          <BenchView feed={feed} replayRunId={past?.run_id ?? null} liveRunId={live.run?.run_id ?? null}
+                     liveFinished={Boolean(live.run?.finished)} idleSetup={idleSetup} />
         </div>
       </main>
       <footer className="muted small">
-        Runs on this computer only. The MuJoCo window is separate: <code>python -m benchpilot.sim view</code>.
+        Runs on this computer only. The 3D view is drawn in this page from the MuJoCo physics; the separate MuJoCo
+        window still works too: <code>python -m benchpilot.sim view</code>.
       </footer>
     </div>
   );

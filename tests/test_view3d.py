@@ -212,3 +212,62 @@ def test_scene_route(client, scene):
     r = client.get("/api/sim/scene")
     assert r.status_code == 200
     assert r.json()["dynamic"] == scene["dynamic"] and len(r.json()["meshes"]) == len(scene["meshes"])
+
+
+# --- the centrifuge bench ------------------------------------------------------------------------
+
+
+def test_centrifuge_scene_names_its_rotor_and_frames_carry_its_speed():
+    from benchpilot.sim.bench import Bench
+    from benchpilot.sim.view3d import MotionTap, scene_for_browser
+
+    std, cf = scene_for_browser(), scene_for_browser(setup="centrifuge")
+    assert std["setup"] == "standard" and std["rotor"] is None
+    assert cf["setup"] == "centrifuge" and cf["rotor"] is not None
+    names = [cf["bodies"][b]["name"] for b in cf["dynamic"]]
+    rotor = cf["rotor"]
+    assert names[rotor["dynamic_index"]] == "centrifuge_rotor"
+    assert rotor["dynamic_index"] in rotor["carried"] and "centrifuge_lid" in names
+    assert "rpm" not in MotionTap(Bench().m).frame(Bench().d)
+    b = Bench(setup="centrifuge")
+    tap = MotionTap(b.m)
+    b.spin(600, 0.2)
+    assert tap.frame(b.d)["rpm"] == pytest.approx(0, abs=1)  # back at rest after the spin
+    b.rotor_mode, b.rotor_ref = "speed", 600 * 2 * math.pi / 60
+    b._run(5)
+    assert tap.frame(b.d)["rpm"] == pytest.approx(600, abs=5)
+
+
+def test_scene_route_takes_the_setup(client):
+    assert client.get("/api/sim/scene?setup=centrifuge").json()["setup"] == "centrifuge"
+    assert client.get("/api/sim/scene").json()["setup"] == "standard"
+    assert client.get("/api/sim/scene?setup=garage").status_code == 422
+
+
+@pytest.mark.sim
+def test_spin_plan_on_the_centrifuge_bench_through_the_api(client, manager):
+    """setup auto: a plan with the centrifuge runs on the centrifuge bench; the frames say so
+    and carry the rotor's measured speed, and so does the recording."""
+    with client.websocket_connect("/api/ws") as ws:
+        ws.receive_json()
+        r = client.post("/api/runs", json={"plan": "water_spin_run", "arm": "mujoco", "ot2": "fake"})
+        assert r.status_code == 202, r.json()
+        assert r.json()["options"]["setup"] == "centrifuge"
+        run_id = r.json()["run_id"]
+        bench = []
+        while True:
+            m = ws.receive_json()
+            if m["type"] == "bench":
+                bench.append(m)
+            elif m["type"] == "run_finished":
+                assert m["run"]["state"] == "DONE", m
+                break
+    assert {m["setup"] for m in bench} == {"centrifuge"}
+    data = client.get(f"/api/runs/{run_id}/motion").json()
+    assert data["setup"] == "centrifuge" and len(data["rpm"]) == len(data["frames"])
+    assert max(data["rpm"]) == pytest.approx(1000, abs=5)
+    log = next(manager.runs_dir.glob(f"{run_id}.jsonl"))
+    assert json.loads(log.read_text().splitlines()[0])["setup"] == "centrifuge"
+    # and the stand-in arm can't be put on the centrifuge bench
+    r = client.post("/api/runs", json={"plan": "water_spin_run", "arm": "fake", "setup": "centrifuge"})
+    assert r.status_code == 400 and "MuJoCo arm" in json.dumps(r.json())

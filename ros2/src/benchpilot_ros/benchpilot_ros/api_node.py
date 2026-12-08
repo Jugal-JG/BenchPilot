@@ -12,6 +12,8 @@ so faults can be picked per run from the dashboard.
 
 Like the scheduler, it publishes every run's log lines on /benchpilot/run_events,
 the run state on /benchpilot/run_state and fault lines on /benchpilot/faults.
+The dashboard's 3D view gets the MuJoCo bench's moving parts from the workcell's
+/benchpilot/bench/motion topic.
 
 ALL NUMBERS ARE SIMULATION NUMBERS.
 """
@@ -25,6 +27,7 @@ from pathlib import Path
 
 import rclpy
 from benchpilot_interfaces.srv import Configure
+from std_msgs.msg import String
 
 from benchpilot.api.runner import RunManager, RunOptions
 from benchpilot.api.serve import ROOT, build_app, serve
@@ -53,7 +56,8 @@ class RosBackend:
         if not self._configure.wait_for_service(timeout_sec=self.wait_s):
             raise ConnectionError("the workcell node is not answering (/benchpilot/workcell/configure)")
         req = Configure.Request(json=json.dumps({"arm": opts.arm, "ot2": opts.ot2, "faults": opts.faults,
-                                                 "speed": opts.speed}))
+                                                 "speed": opts.speed, "arm_speed": opts.arm_speed,
+                                                 "setup": opts.setup if opts.setup != "auto" else "standard"}))
         res = wait_future(self._configure.call_async(req), CONFIGURE_TIMEOUT_S)
         if not res.ok:
             exc = exception_from(res.error_type, res.message)
@@ -66,6 +70,14 @@ class RosBackend:
             if name not in self._drivers:
                 self._drivers[name] = RosDriver(name, self.node, info_timeout_s=self.wait_s)
         return {name: self._drivers[name] for name in sorted(plan.machines)}
+
+
+def _push_motion(manager: RunManager, msg: String) -> None:
+    """A frame of the 3D view from the workcell: on to the dashboard (and the run's recording)."""
+    try:
+        manager.push_motion(json.loads(msg.data))
+    except (ValueError, TypeError):
+        pass  # a garbled frame is skipped; the run never depends on the 3D view
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -86,6 +98,7 @@ def main(argv: list[str] | None = None) -> int:
         # Every log line of every run also goes out on the topics the scheduler uses.
         manager = RunManager(RosBackend(node), root=args.root, runs_dir=args.runs_dir,
                              on_record=node.publish_record)
+        node.create_subscription(String, "/benchpilot/bench/motion", lambda msg: _push_motion(manager, msg), 100)
         dashboard = args.dashboard or str(Path(args.root) / "dashboard" / "dist")
         node.get_logger().info(f"REST API over ROS 2 on http://{args.host}:{args.port}")
         return serve(build_app(manager, dashboard), manager, args.host, args.port)

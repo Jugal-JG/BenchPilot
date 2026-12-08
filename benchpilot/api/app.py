@@ -8,7 +8,8 @@
     GET  /api/runs                    run history, from the log files
     GET  /api/health                  mode (plain or ros), busy or not
     GET  /api/faults                  the faults that can be injected, and the failure categories
-    GET  /api/sim/scene               the MuJoCo bench for the dashboard's 3D view (drawn parts, meshes)
+    GET  /api/sim/scene?setup=standard the MuJoCo bench for the dashboard's 3D view (drawn parts, meshes);
+                                      setup=centrifuge for the bench with the centrifuge
     GET  /api/runs/{run_id}/motion    a run's recorded 3D motion (MuJoCo arm runs), for replay
     WS   /api/ws                      every change to the current run, pushed as it happens,
                                       and the 3D view's frames ("bench", "bench_wells")
@@ -22,7 +23,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
@@ -95,11 +96,11 @@ def create_app(manager: RunManager, *, dashboard_dir: str | Path | None = None,
             raise HTTPException(404, {"error": "no_motion", "message": str(exc)}) from None
 
     @app.get("/api/sim/scene")
-    def sim_scene() -> dict[str, Any]:
+    def sim_scene(setup: Literal["standard", "centrifuge"] = "standard") -> dict[str, Any]:
         try:
             from ..sim.view3d import scene_for_browser
 
-            return scene_for_browser()
+            return scene_for_browser(setup=setup)
         except Exception as exc:  # e.g. MuJoCo missing from this Python
             raise HTTPException(503, {"error": "no_scene", "message": f"can't build the 3D bench: {exc}"}) from None
 

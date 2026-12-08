@@ -31,6 +31,7 @@ is a numbered position on the OT-2's work surface.
 - [x] **Milestone 10**: plan assistant (LangChain): pasted protocol text becomes a draft plan; a checker rejects impossible labware, slots and volumes; a person approves before anything is saved, and it never starts a run
 - [x] **Milestone 11**: CI on every push (GitHub Actions: unit, headless sim, dashboard and ROS 2 tests); a driver template with contract tests every driver passes; a mock centrifuge built from it, with a spin step in `plans/water_spin_run.yaml`
 - [x] **Milestone 12**: friction grip: the plate is held only by friction between two finger pads (no weld); with too little friction it slips, the grasp check catches it every physics step and the run goes to a safe stop. See "The friction grip (milestone 12)"
+- [x] **After milestone 12**: two physics benches, with and without a MuJoCo centrifuge (real rotor and lid; the water stays a mock), picked from the plan or by hand; and a 3D view of the bench in the dashboard, beside the steps and the log, live or replayed. See "Two benches: with and without the centrifuge" and "The 3D bench in the dashboard"
 
 ## How to run it (Windows, Command Prompt)
 
@@ -314,15 +315,15 @@ It reports the spin's simulated length and g-force (1000 rpm for 60 s: 70 s with
 168 g with an assumed 150 mm rotor). All simulated.
 
 `plans/water_spin_run.yaml` is the water run with a spin-down between the OT-2 and the
-reader. Run it with the stand-in arm, because the MuJoCo bench has no centrifuge yet
-(the MuJoCo arm refuses the plan in preflight, before anything moves):
+reader. With the stand-in arm it runs on this mock centrifuge:
 
 ```bat
 python -m benchpilot run plans/water_spin_run.yaml --arm fake
 ```
 
-In the dashboard, pick `water_spin_run` and set the arm to `fake`. Over ROS 2 the
-centrifuge is one more machine on the workcell node (`/benchpilot/centrifuge/...`).
+With the MuJoCo arm it now runs on a centrifuge in the physics; see "Two benches"
+below. Over ROS 2 the centrifuge is one more machine on the workcell node
+(`/benchpilot/centrifuge/...`).
 
 **How long it took**: with the template and the contract tests in place, the centrifuge
 (driver, plan and its 19 tests) took about 3 minutes of my working time, and it ran
@@ -331,6 +332,71 @@ to shared code came with the template: a *place guard* on the bench, which the a
 before reaching into a machine's place, so a new machine can say "lid closed".
 One more small change: a run now connects, checks and stops only the machines its plan
 names (`machines:`), so a plan without the centrifuge never touches it.
+
+### Two benches: with and without the centrifuge
+
+The MuJoCo bench comes in two setups, and you can use either:
+
+- **standard**: the bench from milestone 4 (hotel, OT-2, reader), unchanged. `water_run` runs here.
+- **centrifuge**: the same bench plus a centrifuge with real rigid-body physics: a
+  motor-driven rotor (torque-limited, ramps up at about 200 rpm/s, holds its speed,
+  brakes and turns back to its loading angle), a hinged lid with its own motor, and a
+  carrier the plate sits in. `water_spin_run` runs here.
+
+What is and isn't simulated: the rotor, the lid and the plate in the carrier are
+physics. During the spin the plate is locked to its carrier, and the **liquid is not
+simulated**: the water's volumes are still the mock's numbers. The rotor's radius is
+75 mm, so 1000 rpm is about 84 g (the mock centrifuge assumes 150 mm, 168 g).
+
+**Why the arm is on a rail in that setup**: the SO-101 on its post can't reach a fourth
+machine, so in the centrifuge setup its post stands on a 0.3 m slide rail. To go to or
+from the centrifuge it folds, slides, then moves on. Its poses for the other places
+are the same as on the standard bench. The standard bench has no rail.
+
+The centrifuge's rules are the mock's, now from the physics: the lid stays locked while
+the rotor turns, it won't close on the arm, and an abort cuts the motor so the rotor
+coasts down with the lid locked.
+
+The run picks the bench from the plan (`--setup auto`: a plan that names the
+centrifuge gets it), or you choose:
+
+```bat
+python -m benchpilot run plans/water_run.yaml
+python -m benchpilot run plans/water_spin_run.yaml
+python -m benchpilot run plans/water_run.yaml --setup centrifuge
+python -m benchpilot.sim view --setup centrifuge
+python -m benchpilot.sim run --headless --setup centrifuge
+```
+
+The first runs on the standard bench; the second picks the centrifuge bench; the third
+runs the plain water run on the centrifuge bench (the centrifuge just stands there);
+the last two show or run the cycle through the centrifuge on their own. On the
+standard bench `water_spin_run` stops in preflight, before anything moves, because
+there is no centrifuge. In the dashboard the **Bench** menu offers the same choice,
+and over ROS 2 the workcell node takes it as its `setup` parameter.
+
+### The 3D bench in the dashboard
+
+Pick the MuJoCo arm in the dashboard and the bench appears in 3D beside the steps and
+the log, labelled **SIMULATION**. The page draws it with three.js; the API sends the
+bench's shapes once and then only the moving parts' positions, about 30 times per
+simulated second, so it stays light over `localhost`. Drag to turn the view, scroll
+to zoom. It works the same with `python -m benchpilot serve` and over ROS 2 (the
+workcell node publishes the poses on `/benchpilot/bench/motion`).
+
+- **Arm pace**: *real time* (the default, best for watching), *5×*, or *as fast as it can*.
+- **Replay**: every run with the MuJoCo arm records its motion. Open a past run from
+  the history, or press **Replay this run** when one ends: play, pause, drag the slider,
+  or speed it up to 5× or 20×.
+- **The rotor**: a spinning rotor is drawn slowed to 40 rpm (a screen can't show
+  1000 rpm), and the caption gives the real speed. Once it slows it is drawn where the
+  physics has it.
+- Not moving in 3D: the OT-2's pipette (the Opentrons simulator has no motion) and the
+  water (the wells change colour with the simulated volume).
+
+The page uses two new npm packages, **three** 0.187.0 (the three.js library) and
+**@types/three** 0.187.0 (its type definitions, only for building). The built page is
+in `dashboard/dist`, so using the dashboard needs no Node.js or npm.
 
 ### CI (milestone 11)
 
@@ -870,6 +936,8 @@ benchpilot/
       template.py            milestone 11: copy this to add a machine (a working plate sealer
                              example, with the steps to follow)
       centrifuge.py          milestone 11: the mock centrifuge (lid, spin, balance, coasting rotor)
+      mujoco_centrifuge.py   the centrifuge in the physics bench: the mock's rules, with the rotor
+                             and lid driven in MuJoCo (the liquid is not simulated)
       __init__.py            exports the driver classes. `make_drivers()` builds the machines for a
                              normal run (simulator-backed OT-2, MuJoCo arm, mock reader);
                              `make_fake_drivers()` builds all-fake machines for fast tests
@@ -917,6 +985,8 @@ benchpilot/
       clearance.py           measures how deeply two parts overlap from their shapes, even parts that
                              are not allowed to collide (the overlap tests and run --clearance use it)
       png.py                 saves a rendered picture as a PNG file (no extra packages needed)
+      view3d.py              what the dashboard's 3D view gets: the bench's shapes once, then the
+                             moving parts' positions (and the rotor's speed) as the run goes
 
   tests/
     conftest.py              shared test helpers: loads the plan, makes a fast-timeout copy, reads logs
@@ -951,6 +1021,10 @@ benchpilot/
                              recorded test messages still match what the API sends
     test_driver_contract.py  milestone 11: the rules every driver follows, run on all six drivers
     test_centrifuge.py       milestone 11: the centrifuge's own rules, the spin plan DONE, chaos on it
+    test_centrifuge_setup.py   both benches: the plan picks one, nothing overlaps, every path is
+                             clear, the cycle through the centrifuge, rotor speed and index, the
+                             spin plan DONE, the lid won't close on the arm, an abort mid-spin
+    test_view3d.py           the 3D view's scene and frames, the routes, recording and replay
     test_friction_grip.py    milestone 12: no weld left; only the pads touch the held plate and friction
                              carries its weight; the approach beside the plate is clear; friction 0.15
                              still holds; friction 0.03 slips on the lift and the arm stops; friction
@@ -993,6 +1067,7 @@ benchpilot/
                              slot 3, single-channel 300 uL pipette; 100 uL into all 96 wells
   sim/
     taught_poses.yaml        the arm's saved joint angles for each place (made by `teach`; don't edit)
+    taught_poses_centrifuge.yaml   the same for the bench with the centrifuge (`teach --setup centrifuge`)
     menagerie/robotstudio_so101/
                              the SO-101 arm model from MuJoCo Menagerie, unchanged (Apache 2.0
                              licence; SOURCE.txt says where and which version it came from)

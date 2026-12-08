@@ -1,4 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { setupForPlan } from "../bench3d.ts";
+import type { Setup } from "../bench3d.ts";
 import { faultString, faultTargets, needsShortTimeout } from "../logic.ts";
 import type { FaultMenu, PlanInfo, RunOptions } from "../types.ts";
 
@@ -7,13 +9,24 @@ interface Props {
   menu: FaultMenu | null;
   busy: boolean;
   onLaunch: (opts: RunOptions) => Promise<void>;
+  /** The bench the picked plan would run on (for the 3D view before the run starts). */
+  onBench?: (setup: Setup) => void;
 }
 
-export function LaunchPanel({ plans, menu, busy, onLaunch }: Props) {
+/** The MuJoCo arm's pace: real time lets you follow it in the 3D view. */
+const PACES: { value: string; label: string }[] = [
+  { value: "1", label: "real time (watch it in 3D)" },
+  { value: "5", label: "5× real time" },
+  { value: "", label: "as fast as the computer can" },
+];
+
+export function LaunchPanel({ plans, menu, busy, onLaunch, onBench }: Props) {
   const valid = plans.filter((p) => p.valid);
   const [planId, setPlanId] = useState<string>("");
   const [arm, setArm] = useState<RunOptions["arm"]>("mujoco");
   const [ot2, setOt2] = useState<RunOptions["ot2"]>("sim");
+  const [pace, setPace] = useState("1");
+  const [setupChoice, setSetupChoice] = useState<"auto" | Setup>("auto");
   const [faults, setFaults] = useState<string[]>([]);
   const [target, setTarget] = useState("");
   const [kind, setKind] = useState("");
@@ -24,6 +37,10 @@ export function LaunchPanel({ plans, menu, busy, onLaunch }: Props) {
   const plan = valid.find((p) => p.id === planId) ?? valid.find((p) => p.id === "water_run") ?? valid[0];
   const targets = useMemo(() => (plan && menu ? faultTargets(plan, menu, ot2) : []), [plan, menu, ot2]);
   const chosen = targets.find((t) => t.target === target && !t.disabled);
+  const bench: Setup = arm === "mujoco" ? setupForPlan(plan?.machines, setupChoice) : "standard";
+  useEffect(() => {
+    onBench?.(bench);
+  }, [bench, onBench]);
   const kindText = (k: string) =>
     [...(menu?.step_faults ?? []), ...(menu?.machine_faults ?? [])].find((f) => f.kind === k)?.text ?? "";
 
@@ -54,6 +71,7 @@ export function LaunchPanel({ plans, menu, busy, onLaunch }: Props) {
         arm,
         ot2,
         step_timeout_s: timeout.trim() && t > 0 ? t : null,
+        ...(arm === "mujoco" ? { arm_speed: pace ? Number(pace) : null, setup: setupChoice } : {}),
       });
     } finally {
       setSending(false);
@@ -108,6 +126,33 @@ export function LaunchPanel({ plans, menu, busy, onLaunch }: Props) {
           </select>
         </label>
       </div>
+      {arm === "mujoco" && (
+        <div className="row">
+          <label className="field">
+            <span>Bench</span>
+            <select value={setupChoice} onChange={(e) => setSetupChoice(e.target.value as "auto" | Setup)}
+                    data-testid="bench-setup">
+              <option value="auto">from the plan ({setupForPlan(plan.machines, "auto") === "centrifuge" ? "with centrifuge" : "standard"})</option>
+              <option value="standard">standard: hotel, OT-2, reader</option>
+              <option value="centrifuge">with the centrifuge in the physics</option>
+            </select>
+          </label>
+          <label className="field">
+            <span>Arm pace</span>
+            <select value={pace} onChange={(e) => setPace(e.target.value)} data-testid="arm-pace">
+              {PACES.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+            </select>
+          </label>
+        </div>
+      )}
+      {arm === "mujoco" && bench === "standard" && (plan.machines ?? []).includes("centrifuge") && (
+        <p className="muted small">On the standard bench the centrifuge is a mock beside the physics, and the
+          MuJoCo arm can't reach it: the run stops in preflight. Pick the bench with the centrifuge.</p>
+      )}
+      {arm === "mujoco" && bench === "centrifuge" && (
+        <p className="muted small">The centrifuge's rotor and lid move in the physics, and the arm slides on a rail
+          to reach it. The water in the wells is not simulated.</p>
+      )}
 
       <fieldset className="faults">
         <legend>Faults to inject (optional)</legend>

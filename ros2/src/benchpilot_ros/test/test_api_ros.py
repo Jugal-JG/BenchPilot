@@ -148,6 +148,22 @@ def test_centrifuge_plan_done_over_ros(api):
     assert v["machines"]["centrifuge"]["state"] == "IDLE"
 
 
+def test_centrifuge_bench_in_physics_over_ros_with_the_3d_view(api):
+    """The centrifuge bench (picked automatically for the spin plan with the MuJoCo arm):
+    the workcell builds it, the rotor spins in the physics, and the 3D view's frames come
+    over /benchpilot/bench/motion into the run's recording, with the rotor's speed."""
+    code, v = api.call("POST", "/api/runs", {"plan": "water_spin_run", "ot2": "fake"})
+    assert code == 202, v
+    assert v["options"]["setup"] == "centrifuge"
+    v = api.wait_finished(180)
+    assert v["state"] == "DONE", v
+    spin = next(s for s in v["steps"] if s["id"] == "centrifuge_spin")
+    assert spin["status"] == "ok" and spin["sim_seconds"] > 70.0  # ramps, 60 s at speed, then indexing
+    code, motion = api.call("GET", f"/api/runs/{v['run_id']}/motion")
+    assert code == 200 and motion["setup"] == "centrifuge" and len(motion["frames"]) > 100
+    assert max(motion["rpm"]) == pytest.approx(1000, abs=5)
+
+
 @needs_ot2_sim
 def test_water_run_done_with_opentrons_simulator_over_ros(api):
     code, v = api.call("POST", "/api/runs", {"plan": "water_run"})

@@ -1,6 +1,8 @@
 // What the BenchPilot API sends (benchpilot/api/live.py, runner.py, app.py).
 // Every number in these is a simulation number.
 
+import type { BenchHello, BenchMessage } from "./bench3d.ts";
+
 export type StepStatus = "pending" | "running" | "retrying" | "ok" | "failed" | "timeout" | "aborted" | "skipped";
 
 export interface StepView {
@@ -121,12 +123,17 @@ export interface RunOptions {
   ot2: "sim" | "fake";
   step_timeout_s?: number | null;
   speed?: number;
+  /** the MuJoCo arm's pace as a multiple of real time (null: as fast as the computer can) */
+  arm_speed?: number | null;
+  /** the MuJoCo bench: with or without the centrifuge in the physics (auto: from the plan) */
+  setup?: "auto" | "standard" | "centrifuge";
 }
 
 export type ServerMessage =
-  | { type: "hello"; mode: string; busy: boolean; run: RunView | null; simulated: true }
+  | { type: "hello"; mode: string; busy: boolean; run: RunView | null; simulated: true; bench?: BenchHello | null }
   | { type: "event"; event: RunEvent | null; run: RunView }
-  | { type: "run_finished"; run: RunView | null };
+  | { type: "run_finished"; run: RunView | null }
+  | BenchMessage;
 
 export interface AssistantStatus {
   available: boolean;

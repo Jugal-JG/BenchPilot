@@ -26,7 +26,7 @@ from typing import Any, Callable, Literal, Protocol
 
 from pydantic import BaseModel, Field
 
-from ..drivers import Driver, make_drivers
+from ..drivers import Driver, make_drivers, setup_for
 from ..faults import check_faults_for_run, parse_fault
 from ..orchestrator import Orchestrator, RunResult
 from ..plan import Plan, load_plan
@@ -58,6 +58,10 @@ class RunOptions(BaseModel):
                                     description="pace of the MuJoCo arm as a multiple of real time, e.g. 1 so the "
                                                 "dashboard's 3D view shows the moves at their simulated speed; "
                                                 "none: as fast as the computer can")
+    setup: Literal["auto", "standard", "centrifuge"] = Field(
+        default="auto", description="the MuJoCo bench: standard (hotel, OT-2, reader) or centrifuge (plus a "
+                                    "centrifuge in the physics, the arm on a rail to reach it); auto: centrifuge "
+                                    "when the plan uses the centrifuge. Only the MuJoCo arm has a bench")
 
 
 class RunBusy(RuntimeError):
@@ -85,7 +89,8 @@ class PlainBackend:
     def make_drivers(self, plan: Plan, opts: RunOptions, base_dir: Path) -> dict[str, Driver]:
         faults = [parse_fault(f) for f in opts.faults]
         return make_drivers(ot2=opts.ot2, arm=opts.arm, base_dir=base_dir, time_scale=1.0 / opts.speed,
-                            faults=faults, ot2_python=self.ot2_python, arm_speed=opts.arm_speed)
+                            faults=faults, ot2_python=self.ot2_python, arm_speed=opts.arm_speed,
+                            setup=opts.setup if opts.setup != "auto" else "standard")
 
 
 class RunManager:
@@ -107,6 +112,7 @@ class RunManager:
         # the dashboard's 3D view (see push_motion)
         self._motion_lock = threading.Lock()
         self._motion_run: str | None = None  # the run the frames belong to
+        self._motion_setup = "standard"  # the bench those frames are on
         self._last_frame: dict[str, Any] | None = None
         self._last_wells: list[Any] | None = None
         self._recording: dict[str, Any] | None = None  # the current run's frames, written when it ends
@@ -160,11 +166,15 @@ class RunManager:
                 plan = plan.with_timing(timeout_s=opts.step_timeout_s, retry_delay_s=0.0)
             faults = [parse_fault(f) for f in opts.faults]
             check_faults_for_run(plan, faults, ot2=opts.ot2)
+            if opts.arm != "mujoco" and opts.setup == "centrifuge":
+                raise ValueError("the centrifuge bench needs the MuJoCo arm (the stand-in arm has no bench)")
+            setup = setup_for(plan.machines, opts.setup) if opts.arm == "mujoco" else "standard"
+            opts = opts.model_copy(update={"setup": setup})  # what the run really used, in its view too
             drivers = self.backend.make_drivers(plan, opts, path.parent.parent)
             run_id = new_run_id()
             view = RunView(run_id, plan, mode=self.mode, options=opts.model_dump())
             run_info = {"simulated": True, "faults": [str(f) for f in faults], "arm": opts.arm, "ot2": opts.ot2,
-                        "started_by": "api"}
+                        "setup": setup, "started_by": "api"}
             if self.mode == "ros":
                 run_info["transport"] = "ros2"
             if opts.step_timeout_s:
@@ -173,7 +183,8 @@ class RunManager:
                                 on_event=lambda rec: self._on_event(view, rec))
             with self._motion_lock:
                 self._motion_run, self._last_frame, self._last_wells = run_id, None, None
-                self._recording = {"frames": [], "wells": []}
+                self._motion_setup = setup
+                self._recording = {"frames": [], "wells": [], "rpm": []}
             arm = drivers.get("arm")
             if callable(getattr(arm, "watch", None)):  # the MuJoCo arm in this process (plain mode)
                 arm.watch(self.push_motion)
@@ -293,20 +304,24 @@ class RunManager:
             rec = self._recording
             if kind == "frame":
                 frame = {"t": msg.get("t"), "p": msg.get("p")}
+                if "rpm" in msg:
+                    frame["rpm"] = msg["rpm"]
                 self._last_frame = frame
                 if rec is not None:
                     rec["frames"].append([frame["t"], *frame["p"]])
+                    if "rpm" in frame:
+                        rec["rpm"].append(frame["rpm"])
                 now = time.monotonic()
                 if not msg.get("key") and now - self._last_push < PUSH_DT:
                     return
                 self._last_push = now
-                out = {"type": "bench", "run_id": run_id, **frame}
+                out = {"type": "bench", "run_id": run_id, "setup": self._motion_setup, **frame}
             elif kind == "wells":
                 self._last_wells = msg.get("rgb")
                 if rec is not None:
                     t = self._last_frame["t"] if self._last_frame else 0.0
                     rec["wells"].append({"t": t, "rgb": self._last_wells})
-                out = {"type": "bench_wells", "run_id": run_id, "rgb": self._last_wells}
+                out = {"type": "bench_wells", "run_id": run_id, "setup": self._motion_setup, "rgb": self._last_wells}
             else:
                 return
         self._broadcast(out)
@@ -316,7 +331,8 @@ class RunManager:
         with self._motion_lock:
             if self._motion_run is None or self._last_frame is None:
                 return None
-            return {"run_id": self._motion_run, "frame": self._last_frame, "wells": self._last_wells}
+            return {"run_id": self._motion_run, "setup": self._motion_setup, "frame": self._last_frame,
+                    "wells": self._last_wells}
 
     def _finish_motion(self, run_id: str) -> None:
         """The run ended: push its last pose and write its recording next to its log."""
@@ -325,17 +341,20 @@ class RunManager:
         with self._motion_lock:
             rec, self._recording = self._recording, None
             last = self._last_frame if self._motion_run == run_id else None
+            setup = self._motion_setup
         if last is not None:
-            self._broadcast({"type": "bench", "run_id": run_id, **last})
+            self._broadcast({"type": "bench", "run_id": run_id, "setup": setup, **last})
         if not rec or not rec["frames"]:
             return  # the stand-in arm: nothing to draw
         try:
             from ..sim.view3d import FRAME_DT, scene_for_browser
 
-            scene = scene_for_browser()
-            data = {"version": 1, "run_id": run_id, "simulated": True, "frame_dt": FRAME_DT,
+            scene = scene_for_browser(setup=setup)
+            data = {"version": 1, "run_id": run_id, "simulated": True, "setup": setup, "frame_dt": FRAME_DT,
                     "bodies": [scene["bodies"][b]["name"] for b in scene["dynamic"]],
                     "wells_order": scene["wells"], "frames": rec["frames"], "wells": rec["wells"]}
+            if rec["rpm"] and len(rec["rpm"]) == len(rec["frames"]):
+                data["rpm"] = rec["rpm"]
             self.runs_dir.mkdir(parents=True, exist_ok=True)
             path = self.runs_dir / f"{run_id}{MOTION_SUFFIX}"
             with gzip.open(path, "wt", encoding="utf-8") as f:
@@ -352,8 +371,12 @@ class RunManager:
             if self._motion_run == run_id and self._recording is not None:  # still going
                 from ..sim.view3d import FRAME_DT
 
-                return {"version": 1, "run_id": run_id, "simulated": True, "frame_dt": FRAME_DT, "partial": True,
-                        "frames": list(self._recording["frames"]), "wells": list(self._recording["wells"])}
+                out = {"version": 1, "run_id": run_id, "simulated": True, "setup": self._motion_setup,
+                       "frame_dt": FRAME_DT, "partial": True,
+                       "frames": list(self._recording["frames"]), "wells": list(self._recording["wells"])}
+                if self._recording["rpm"]:
+                    out["rpm"] = list(self._recording["rpm"])
+                return out
         found = sorted(self.runs_dir.rglob(f"{run_id}{MOTION_SUFFIX}")) if self.runs_dir.is_dir() else []
         if not found:
             raise LookupError(f"run {run_id} has no 3D recording (the stand-in arm, or a run from before the 3D view)")

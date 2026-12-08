@@ -62,5 +62,105 @@
     "timeout_s": 20.0
    }
   ]
+ },
+ {
+  "id": "water_spin_run",
+  "file": "plans/water_spin_run.yaml",
+  "valid": true,
+  "name": "water_spin_run",
+  "description": "Pipette dyed water into all 96 wells, spin the plate down in the centrifuge, then check the volumes with the plate reader.",
+  "machines": [
+   "arm",
+   "centrifuge",
+   "ot2",
+   "reader"
+  ],
+  "n_steps": 12,
+  "steps": [
+   {
+    "id": "preflight",
+    "machine": "orchestrator",
+    "action": "preflight",
+    "description": "Check every machine is present, connected, idle, and can do its planned actions.",
+    "timeout_s": 10.0
+   },
+   {
+    "id": "arm_hotel_to_ot2",
+    "machine": "arm",
+    "action": "move_plate",
+    "description": "Arm picks the empty plate from the plate hotel and places it on OT-2 deck slot 1.",
+    "timeout_s": 20.0
+   },
+   {
+    "id": "ot2_run_protocol",
+    "machine": "ot2",
+    "action": "run_protocol",
+    "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
+    "timeout_s": 30.0
+   },
+   {
+    "id": "centrifuge_open_lid",
+    "machine": "centrifuge",
+    "action": "open_lid",
+    "description": "Centrifuge opens its lid so the arm can load the plate.",
+    "timeout_s": 5.0
+   },
+   {
+    "id": "arm_ot2_to_centrifuge",
+    "machine": "arm",
+    "action": "move_plate",
+    "description": "Arm moves the filled plate from the OT-2 into the centrifuge rotor.",
+    "timeout_s": 40.0
+   },
+   {
+    "id": "centrifuge_close_lid",
+    "machine": "centrifuge",
+    "action": "close_lid",
+    "description": "Centrifuge closes and locks its lid.",
+    "timeout_s": 5.0
+   },
+   {
+    "id": "centrifuge_spin",
+    "machine": "centrifuge",
+    "action": "spin",
+    "description": "Centrifuge spins the plate down for a minute at 1000 rpm, pulling the water to the bottom of each well.",
+    "timeout_s": 120.0
+   },
+   {
+    "id": "centrifuge_open_lid_after",
+    "machine": "centrifuge",
+    "action": "open_lid",
+    "description": "Centrifuge unlocks and opens its lid once the rotor has stopped.",
+    "timeout_s": 5.0
+   },
+   {
+    "id": "reader_open_tray",
+    "machine": "reader",
+    "action": "open_tray",
+    "description": "Plate reader slides its tray out so the arm can load it.",
+    "timeout_s": 5.0
+   },
+   {
+    "id": "arm_centrifuge_to_reader",
+    "machine": "arm",
+    "action": "move_plate",
+    "description": "Arm moves the plate from the centrifuge onto the reader tray.",
+    "timeout_s": 40.0
+   },
+   {
+    "id": "reader_read",
+    "machine": "reader",
+    "action": "read",
+    "description": "Reader measures absorbance and checks every well's volume.",
+    "timeout_s": 15.0
+   },
+   {
+    "id": "arm_reader_to_hotel",
+    "machine": "arm",
+    "action": "move_plate",
+    "description": "Arm returns the plate to the hotel. Workcell is back where it started.",
+    "timeout_s": 20.0
+   }
+  ]
  }
 ]

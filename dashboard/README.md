@@ -4,7 +4,7 @@ A web page for BenchPilot on your own computer: the plans, a launch control (wit
 faults to inject on purpose), the run as it happens (the current step, each step's
 outcome, each machine's status, and the failure category the moment a run stops),
 the run history from the log files, and the plan assistant (milestone 10: paste a
-protocol, read the checked draft, approve it to save the plan; it never starts a run). Updates arrive over a WebSocket from the
+protocol, read the checked draft, approve it to save the plan; it never starts a run), and, with the MuJoCo arm, the bench in 3D beside the steps and the log, live or replayed. Updates arrive over a WebSocket from the
 API, so nothing polls. **Simulation only: every number on the page is a simulation number.**
 
 It is React + TypeScript, built with Vite. The built page (`dist/`) is committed, so
@@ -22,7 +22,10 @@ ros2 launch benchpilot_ros api.launch.py
 # then open http://localhost:8000 (on Windows too)
 ```
 
-The MuJoCo window stays separate and optional: `python -m benchpilot.sim view`.
+With the MuJoCo arm the page shows the bench in 3D beside the run (drawn in the browser
+with three.js from poses the API sends); the **Bench** menu picks the bench with or
+without the centrifuge, and **Arm pace** how fast the arm moves. The MuJoCo window
+stays separate and optional: `python -m benchpilot.sim view`.
 
 ## Changing the dashboard (needs Node.js 22.12 or newer, and npm)
 
@@ -35,9 +38,9 @@ npm run build       # rebuilds dist/, which the API serves; commit dist/ with yo
 ```
 
 What `npm ci` installs (only into `dashboard/node_modules`, nothing system-wide):
-react and react-dom 19.2.9 (the page), and for building and checking it vite 8.3.8,
+react and react-dom 19.2.9 and three 0.187.0 (the page), and for building and checking it vite 8.3.8,
 @vitejs/plugin-react 6.3.0, typescript 7.0.2, @types/react 19.2.7 and
-@types/react-dom 19.2.3, plus the packages these need (about 24 in all).
+@types/react-dom 19.2.3 and @types/three 0.187.0, plus the packages these need.
 
 ## Tests
 
@@ -48,6 +51,11 @@ renders the run panel to HTML. It checks that steps go running → ok as updates
 arrive, that `PLATE_DROPPED` shows the moment the run stops, that the fault picker
 follows the API's rules, and that a late update never moves a finished run back, and that a draft with an
 impossible volume (recorded from the API's checker) shows its error and can't be approved.
+`tests/bench3d.test.mjs` does the same for the 3D view, with the messages of a spin
+plan run on the bench with the centrifuge: the rotor's speed reaches the plan's
+1000 rpm, a fast rotor is drawn slowed and lands at its true angle once it slows,
+replay finds the right frame and well colours at any time, the live feed never goes
+back in time, and the panel says SIMULATION.
 The Python test `tests/test_dashboard.py` checks the API serves the built page and
 that the recorded fixtures still match what the API sends.
 
@@ -58,12 +66,14 @@ dashboard/
   index.html, vite.config.ts, tsconfig.json, package.json, package-lock.json
   src/
     main.tsx              starts React
-    App.tsx               the page: launch + history on the left, the run on the right
+    App.tsx               the page: launch + history on the left, the run and the 3D bench side by side
     components/
       LaunchPanel.tsx     plan, arm, OT-2, faults, step timeout, Launch
       RunPanel.tsx        state, failure category, steps, machines, QC, events, Abort
       HistoryPanel.tsx    past runs from the log files; click one to open it
       AssistantPanel.tsx  milestone 10: paste a protocol, the checked draft, edit, approve and save
+      BenchView.tsx       the bench in 3D (three.js), live or replayed, labelled SIMULATION
+    bench3d.ts            no React or three.js: decoding the scene, rotor drawing, replay, the live pose feed
     logic.ts              no React: fault rules, the live-update reducer, formatting
     api.ts                calls to /api, and the WebSocket address
     useLive.ts            the WebSocket (reconnects by itself)
@@ -71,6 +81,7 @@ dashboard/
     styles.css            light and dark
   tests/
     dashboard.test.mjs    the tests (node --test)
+    bench3d.test.mjs      the 3D view's tests
     render.tsx            renders the panels to HTML for the tests
     fixtures/             messages recorded from the real API, and two answers of its plan checker
   dist/                   the built page (committed; `npm run build` remakes it)

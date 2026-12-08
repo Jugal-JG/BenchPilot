@@ -15,6 +15,9 @@ gives each machine standard ROS 2 interfaces instead of Python calls:
   /benchpilot/workcell/info        service  benchpilot_interfaces/srv/Trigger   (machines, arm/ot2 kind, faults)
   /benchpilot/workcell/configure   service  benchpilot_interfaces/srv/Configure (fresh bench for the next run;
                                             the REST API calls it before every run it starts)
+  /benchpilot/bench/motion         topic    std_msgs/String, JSON: the MuJoCo bench's moving parts for the
+                                            dashboard's 3D view ({"kind": "frame", ...} ~30 per simulated
+                                            second, {"kind": "wells", ...} when the plate is filled)
 
 <machine> is arm, ot2 or reader. The OT-2 zone lock is not kept here: the arm
 and the OT-2 take and give back the zone through the C++ zone_lock_server
@@ -27,13 +30,17 @@ which this milestone deliberately does not touch.
 
 Parameters: arm (mujoco|fake), ot2 (sim|fake), faults ("STEP:KIND[,...]"),
 base_dir (folder the plan's protocol paths are relative to), ot2_python (the
-Python 3.11 that runs Opentrons' simulator), speed (fake machines only).
+Python 3.11 that runs Opentrons' simulator), speed (fake machines only),
+setup (standard|centrifuge: the MuJoCo bench; centrifuge puts the centrifuge in
+the physics), arm_speed (the MuJoCo arm's pace as a multiple of real time; 0 =
+as fast as it can).
 
 ALL NUMBERS ARE SIMULATION NUMBERS.
 """
 
 from __future__ import annotations
 
+import json
 import threading
 import time
 from pathlib import Path
@@ -43,6 +50,7 @@ from typing import Any, Callable
 import rclpy
 from benchpilot_interfaces.action import MachineCommand
 from benchpilot_interfaces.srv import Configure, Trigger, Validate
+from std_msgs.msg import String
 from rclpy.action import ActionServer, CancelResponse, GoalResponse
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import ExternalShutdownException, MultiThreadedExecutor
@@ -80,6 +88,9 @@ class WorkcellNode(Node):
         self.base_dir = self.declare_parameter("base_dir", "").value or str(Path(benchpilot.__file__).resolve().parents[1])
         self.ot2_python = self.declare_parameter("ot2_python", "").value or None
         self.speed = float(self.declare_parameter("speed", 1.0).value)
+        self.setup = self.declare_parameter("setup", "standard").value
+        self.arm_speed = float(self.declare_parameter("arm_speed", 0.0).value) or None
+        self.motion_pub = self.create_publisher(String, "/benchpilot/bench/motion", 100)
 
         self.faults = [parse_fault(f.strip()) for f in faults_text.split(",") if f.strip()]
         self.zone: RosZoneLock | None = None
@@ -126,21 +137,28 @@ class WorkcellNode(Node):
     def _build(self) -> None:
         """Fresh machines on a fresh simulated bench, with the current arm/ot2/faults."""
         self.drivers = make_drivers(ot2=self.ot2_kind, arm=self.arm_kind, base_dir=self.base_dir,
-                                    time_scale=1.0 / self.speed, faults=self.faults, ot2_python=self.ot2_python)
+                                    time_scale=1.0 / self.speed, faults=self.faults, ot2_python=self.ot2_python,
+                                    setup=self.setup if self.arm_kind == "mujoco" else "standard",
+                                    arm_speed=self.arm_speed)
         self.world = self.drivers["arm"].world
+        arm = self.drivers["arm"]
+        if callable(getattr(arm, "watch", None)):  # the MuJoCo arm: the dashboard's 3D view
+            arm.watch(self._publish_motion)
         # The one change to the simulated bench: the zone lock lives in the C++ node now.
         if self.zone is None:
             self.zone = RosZoneLock(self, name=self.world.zone.name)
         self.world.zone = self.zone
 
+    def _publish_motion(self, msg: dict[str, Any]) -> None:
+        self.motion_pub.publish(String(data=json.dumps(msg, separators=(",", ":"))))
+
     def info(self) -> dict[str, Any]:
         return {"machines": sorted(self.drivers), "arm": self.arm_kind, "ot2": self.ot2_kind,
-                "faults": [str(f) for f in self.faults], "speed": self.speed, "simulated": True}
+                "faults": [str(f) for f in self.faults], "speed": self.speed, "setup": self.setup,
+                "arm_speed": self.arm_speed, "simulated": True}
 
     def _configure(self, req, res):
         """New machines for the next run (the REST API calls this before each run)."""
-        import json
-
         try:
             cfg = json.loads(req.json) if req.json else {}
             arm, ot2 = cfg.get("arm", self.arm_kind), cfg.get("ot2", self.ot2_kind)
@@ -150,6 +168,13 @@ class WorkcellNode(Node):
             speed = float(cfg.get("speed", self.speed))
             if not speed > 0:
                 raise ValueError("speed must be more than 0")
+            setup = cfg.get("setup", self.setup)
+            if setup not in ("standard", "centrifuge"):
+                raise ValueError(f"setup must be standard or centrifuge (got {setup})")
+            arm_speed = cfg.get("arm_speed", self.arm_speed)
+            arm_speed = float(arm_speed) if arm_speed else None
+            if arm_speed is not None and not arm_speed > 0:
+                raise ValueError("arm_speed must be more than 0 (or left out)")
             with self._config_lock:
                 if self._busy:
                     raise RuntimeError("a step is still running on the workcell; abort the run first")
@@ -159,14 +184,17 @@ class WorkcellNode(Node):
                         d.abort()
                     except Exception:
                         pass
+                if old.get("arm") is not None and callable(getattr(old["arm"], "watch", None)):
+                    old["arm"].watch(None)  # the old bench's frames stop here
                 self.arm_kind, self.ot2_kind, self.faults, self.speed = arm, ot2, faults, speed
+                self.setup, self.arm_speed = setup, arm_speed
                 self._build()
                 # A run that was aborted may have left the zone taken; nobody is on the new bench.
                 for owner in ("arm", "ot2"):
                     self.zone.release(owner)
                 for ev in self._aborted.values():
                     ev.clear()
-            self.get_logger().info(f"workcell configured for a new run: arm={arm} ot2={ot2} "
+            self.get_logger().info(f"workcell configured for a new run: arm={arm} ot2={ot2} setup={setup} "
                                    f"faults: {', '.join(map(str, faults)) or 'none'}")
             res.ok, res.json = True, to_json(self.info())
         except Exception as exc:

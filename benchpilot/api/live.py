@@ -227,6 +227,6 @@ def view_from_log(path: str | Path, plan: Plan | None = None) -> RunView:
         if isinstance(rec, dict):
             if rec.get("event") == "run_started":
                 view.mode = "ros" if rec.get("transport") == "ros2" else "plain"
-                view.options = {k: rec[k] for k in ("arm", "ot2", "faults", "step_timeout_s") if k in rec}
+                view.options = {k: rec[k] for k in ("arm", "ot2", "faults", "step_timeout_s", "setup") if k in rec}
             view.apply(rec)
     return view

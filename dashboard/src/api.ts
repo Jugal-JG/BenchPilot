@@ -1,5 +1,6 @@
 // Calls to the BenchPilot API on this computer (same address the page came from).
 
+import type { Recording, SceneData, Setup } from "./bench3d.ts";
 import type {
   Approved, AssistantStatus, DraftView, FaultMenu, Health, HistoryEntry, PlanInfo, RunOptions, RunView,
 } from "./types.ts";
@@ -45,6 +46,8 @@ export const api = {
   run: (runId: string) => call<RunView>("GET", `/api/runs/${encodeURIComponent(runId)}`),
   start: (opts: RunOptions) => call<RunView>("POST", "/api/runs", opts),
   abort: () => call<{ accepted: boolean }>("POST", "/api/runs/current/abort"),
+  scene: (setup: Setup) => call<SceneData>("GET", `/api/sim/scene?setup=${encodeURIComponent(setup)}`),
+  motion: (runId: string) => call<Recording>("GET", `/api/runs/${encodeURIComponent(runId)}/motion`),
   assistant: () => call<AssistantStatus>("GET", "/api/assistant"),
   draft: (text: string) => call<DraftView>("POST", "/api/assistant/drafts", { text }),
   checkDraft: (draft: unknown) => call<DraftView>("POST", "/api/assistant/check", { draft }),

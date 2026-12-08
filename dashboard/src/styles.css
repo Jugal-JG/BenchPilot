@@ -42,7 +42,7 @@ code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-siz
 h1 { font-size: 1.3rem; margin: 0; }
 h2 { font-size: 1.1rem; margin: 0 0 0.6rem; }
 h3 { font-size: 0.95rem; margin: 1.1rem 0 0.4rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
-.app { max-width: 1280px; margin: 0 auto; padding: 0 16px 24px; }
+.app { max-width: 1880px; margin: 0 auto; padding: 0 16px 24px; }
 .sim-banner { background: var(--banner-bg); color: var(--banner); padding: 6px 12px; font-weight: 600; font-size: 0.85rem; border-radius: 0 0 8px 8px; }
 header { display: flex; align-items: center; gap: 10px; padding: 14px 0; flex-wrap: wrap; }
 main { display: grid; grid-template-columns: minmax(300px, 380px) 1fr; gap: 16px; align-items: start; }
@@ -110,3 +110,16 @@ pre { background: var(--bg); padding: 8px; border-radius: 6px; overflow: auto; m
 .draft { border-top: 1px solid var(--border); margin-top: 10px; padding-top: 8px; }
 .issues { padding-left: 1.2em; font-size: 0.85rem; }
 .approve { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+
+/* the run (steps, machines, log) and the 3D bench side by side */
+.col-main.side-by-side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 16px; align-items: start; }
+@media (max-width: 1250px) { .col-main.side-by-side { grid-template-columns: 1fr; } }
+.bench3d { position: sticky; top: 12px; }
+.bench3d-stage { position: relative; height: min(62vh, 620px); min-height: 320px; border-radius: 8px; overflow: hidden; border: 1px solid var(--border); background: #dfe4ea; }
+.bench3d-canvas { position: absolute; inset: 0; }
+.bench3d-canvas canvas { display: block; touch-action: none; }
+.bench3d-label { position: absolute; top: 8px; left: 8px; background: var(--banner-bg); color: var(--banner); font-weight: 700; font-size: 0.75rem; letter-spacing: 0.03em; padding: 3px 8px; border-radius: 6px; pointer-events: none; }
+.bench3d-problem { position: absolute; inset: auto 8px 8px 8px; background: var(--bad-bg); color: var(--bad); padding: 6px 8px; border-radius: 6px; font-size: 0.85rem; }
+.bench3d-caption { min-height: 1.2em; margin: 6px 0 0; }
+.bench3d-replay { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+.bench3d-replay input[type="range"] { flex: 1 1 160px; }

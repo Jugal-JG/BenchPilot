@@ -17,7 +17,10 @@ browser by merging vertices closer than MESH_CELL (1 mm); the physics never uses
 the thinned copy.
 
 Only the bodies the physics moves are animated: the arm, the plate and the reader
-tray's slide. The OT-2's pipette and the reader's tray drive are drawn still,
+tray's slide, and on the "centrifuge" bench the arm's rail, the centrifuge's rotor and
+its lid. A rotor at 1000 rpm turns 200 degrees between two frames, so the frames carry
+its measured speed ("rpm") and the browser draws it turning slower than it does, saying
+so, rather than showing the strobe effect a camera would. The OT-2's pipette and the reader's tray drive are drawn still,
 because the physics only steps while the arm is moving.
 
 ALL POSITIONS ARE SIMULATION NUMBERS (metres, MuJoCo's world frame, z up).
@@ -97,15 +100,17 @@ def _r(values: Any, digits: int = 6) -> list[float]:
     return [round(float(x), digits) for x in np.asarray(values).ravel()]
 
 
-def scene_for_browser(m: mujoco.MjModel | None = None) -> dict[str, Any]:
+def scene_for_browser(m: mujoco.MjModel | None = None, setup: str = "standard") -> dict[str, Any]:
     """Everything the browser needs to draw the bench once. See the module's docstring.
 
     Each geom is placed in its body's frame (pos, quat as w x y z); a body that never
     moves comes with its world pose; a moving body's pose comes in every frame, in the
     order given by `dynamic`. Box and ellipsoid sizes are half sizes, a cylinder's and
-    capsule's are (radius, half length) along the geom's own z, as in MuJoCo."""
+    capsule's are (radius, half length) along the geom's own z, as in MuJoCo.
+
+    setup: the bench (sim/layout.py) when m is None; with m, it only labels the scene."""
     if m is None:
-        return _cached_scene()
+        return _cached_scene(L.check_setup(setup))
     d = mujoco.MjData(m)
     mujoco.mj_forward(m, d)
     dyn = dynamic_bodies(m)
@@ -145,8 +150,13 @@ def scene_for_browser(m: mujoco.MjModel | None = None) -> dict[str, Any]:
             wells.append(name[5:])
         geoms.append(entry)
     hotel, slot = L.nests()["hotel"], L.nests()["ot2_slot_1"]
+    rotor = _rotor_info(m, dyn)
+    cam = {"pos": [-0.45, 0.55, 0.62], "target": [round((hotel.x + slot.x) / 2, 3), 0.0, 0.08]}
+    if rotor is not None:  # step back to take in the centrifuge too, beside the hotel
+        cam = {"pos": [-0.62, 0.78, 0.78], "target": [-0.08, 0.06, 0.06]}
     return {
         "simulated": True,
+        "setup": setup,
         "units": "metres, z up (MuJoCo world frame); every number is a simulation number",
         "bodies": bodies,
         "dynamic": dyn,
@@ -155,26 +165,54 @@ def scene_for_browser(m: mujoco.MjModel | None = None) -> dict[str, Any]:
         "wells": wells,
         "frame_dt": FRAME_DT,
         # a view from in front of the arm, a little to its left, looking at the work area
-        "camera": {"pos": [-0.45, 0.55, 0.62], "target": [round((hotel.x + slot.x) / 2, 3), 0.0, 0.08]},
+        "camera": cam,
+        # the centrifuge's rotor (centrifuge bench only): which dynamic body it is and the
+        # axis it turns about, so the browser can draw a fast rotor slowed down
+        "rotor": rotor,
     }
 
 
-@lru_cache(maxsize=1)
-def _cached_scene() -> dict[str, Any]:
+def _rotor_info(m: mujoco.MjModel, dyn: list[int]) -> dict[str, Any] | None:
+    from .scene import ROTOR_JOINT
+
+    j = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, ROTOR_JOINT)
+    if j < 0:
+        return None
+    body = int(m.jnt_bodyid[j])
+    carried = [k for k, b in enumerate(dyn) if _under(m, b, body)]  # the rotor and what is fixed to it
+    return {"dynamic_index": dyn.index(body), "carried": carried, "center": _r(L.ROTOR_CENTER),
+            "axis": [0.0, 0.0, 1.0], "radius": L.ROTOR_R, "plate_reach": L.ROTOR_R + 0.02}
+
+
+def _under(m: mujoco.MjModel, b: int, top: int) -> bool:
+    while b > 0:
+        if b == top:
+            return True
+        b = int(m.body_parentid[b])
+    return False
+
+
+@lru_cache(maxsize=2)
+def _cached_scene(setup: str) -> dict[str, Any]:
     from .scene import build_model
 
-    return scene_for_browser(build_model())
+    return scene_for_browser(build_model(setup), setup)
 
 
 class MotionTap:
     """Reads the moving bodies' poses out of a running bench, for the 3D view.
 
     frame(d) -> {"t": simulated seconds, "p": [x y z qw qx qy qz for each dynamic body]}
+                (+ "rpm": the centrifuge rotor's measured speed, on the centrifuge bench)
     wells(m) -> {"rgb": [[r, g, b] for each well, in the scene's well order]}
     """
 
     def __init__(self, m: mujoco.MjModel) -> None:
+        from .scene import ROTOR_JOINT
+
         self.bodies = dynamic_bodies(m)
+        j = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, ROTOR_JOINT)
+        self.rotor_vadr = int(m.jnt_dofadr[j]) if j >= 0 else None
         self.well_geoms = [g for g in range(m.ngeom) if m.geom(g).name.startswith("well_")
                            and int(m.geom_group[g]) in VISIBLE_GROUPS]
         self.last_t = -math.inf
@@ -187,7 +225,10 @@ class MotionTap:
         self.last_t = float(d.time)
         b = self.bodies
         poses = np.concatenate([d.xpos[b], d.xquat[b]], axis=1)
-        return {"t": round(float(d.time), 4), "p": [round(float(x), DECIMALS) for x in poses.ravel()]}
+        out = {"t": round(float(d.time), 4), "p": [round(float(x), DECIMALS) for x in poses.ravel()]}
+        if self.rotor_vadr is not None:
+            out["rpm"] = round(float(d.qvel[self.rotor_vadr]) * 60 / (2 * math.pi), 1)
+        return out
 
     def wells(self, m: mujoco.MjModel) -> dict[str, Any]:
         return {"rgb": [[round(float(c), 3) for c in m.geom_rgba[g][:3]] for g in self.well_geoms]}
