@@ -4,7 +4,7 @@
   "mode": "plain",
   "busy": false,
   "run": {
-   "run_id": "20261208-001136-cf096c",
+   "run_id": "20261208-010601-90bbee",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -39,7 +39,7 @@
      "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.021,
+     "duration_s": 0.02,
      "error": null,
      "sim_seconds": null
     },
@@ -50,7 +50,7 @@
      "description": "OT-2 runs its pipetting protocol (checked by Opentrons' simulator), putting 100 uL in each well.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.041,
+     "duration_s": 0.04,
      "error": null,
      "sim_seconds": null
     },
@@ -61,7 +61,7 @@
      "description": "Plate reader slides its tray out so the arm can load it.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.006,
+     "duration_s": 0.007,
      "error": null,
      "sim_seconds": null
     },
@@ -72,7 +72,7 @@
      "description": "Arm moves the filled plate from the OT-2 onto the reader tray.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.021,
+     "duration_s": 0.02,
      "error": null,
      "sim_seconds": null
     },
@@ -83,7 +83,7 @@
      "description": "Reader pulls the tray in, measures absorbance, pushes the tray back out, and checks every well's volume.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.021,
+     "duration_s": 0.02,
      "error": null,
      "sim_seconds": null
     },
@@ -94,7 +94,7 @@
      "description": "Arm returns the plate to the hotel. Workcell is back where it started.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.021,
+     "duration_s": 0.02,
      "error": null,
      "sim_seconds": null
     }
@@ -136,15 +136,15 @@
     }
    },
    "faults": [],
-   "started_at": "2026-12-08T00:11:36.905+00:00",
-   "ended_at": "2026-12-08T00:11:37.043+00:00",
-   "duration_s": 0.138,
+   "started_at": "2026-12-08T01:06:01.716+00:00",
+   "ended_at": "2026-12-08T01:06:01.852+00:00",
+   "duration_s": 0.136,
    "abort_requested": false,
    "n_events": 23,
    "simulated": true,
    "events": [
     {
-     "ts": "2026-12-08T00:11:36.905+00:00",
+     "ts": "2026-12-08T01:06:01.716+00:00",
      "step_id": null,
      "event": "run_started",
      "duration_s": null,
@@ -159,7 +159,7 @@
      "started_by": "api"
     },
     {
-     "ts": "2026-12-08T00:11:36.905+00:00",
+     "ts": "2026-12-08T01:06:01.716+00:00",
      "step_id": null,
      "event": "state_changed",
      "duration_s": null,
@@ -168,7 +168,7 @@
      "to_state": "PREFLIGHT"
     },
     {
-     "ts": "2026-12-08T00:11:36.906+00:00",
+     "ts": "2026-12-08T01:06:01.716+00:00",
      "step_id": "preflight",
      "event": "step_started",
      "duration_s": null,
@@ -177,14 +177,14 @@
      "action": "preflight"
     },
     {
-     "ts": "2026-12-08T00:11:36.912+00:00",
+     "ts": "2026-12-08T01:06:01.722+00:00",
      "step_id": "preflight",
      "event": "step_ok",
      "duration_s": 0.006,
      "state": "PREFLIGHT"
     },
     {
-     "ts": "2026-12-08T00:11:36.912+00:00",
+     "ts": "2026-12-08T01:06:01.722+00:00",
      "step_id": null,
      "event": "state_changed",
      "duration_s": null,
@@ -193,7 +193,7 @@
      "to_state": "RUNNING"
     },
     {
-     "ts": "2026-12-08T00:11:36.912+00:00",
+     "ts": "2026-12-08T01:06:01.722+00:00",
      "step_id": "arm_hotel_to_ot2",
      "event": "step_started",
      "duration_s": null,
@@ -206,10 +206,10 @@
      }
     },
     {
-     "ts": "2026-12-08T00:11:36.933+00:00",
+     "ts": "2026-12-08T01:06:01.743+00:00",
      "step_id": "arm_hotel_to_ot2",
      "event": "step_ok",
-     "duration_s": 0.021,
+     "duration_s": 0.02,
      "state": "RUNNING",
      "attempts": 1,
      "data": {
@@ -218,7 +218,7 @@
      }
     },
     {
-     "ts": "2026-12-08T00:11:36.933+00:00",
+     "ts": "2026-12-08T01:06:01.743+00:00",
      "step_id": "ot2_run_protocol",
      "event": "step_started",
      "duration_s": null,
@@ -230,10 +230,10 @@
      }
     },
     {
-     "ts": "2026-12-08T00:11:36.974+00:00",
+     "ts": "2026-12-08T01:06:01.783+00:00",
      "step_id": "ot2_run_protocol",
      "event": "step_ok",
-     "duration_s": 0.041,
+     "duration_s": 0.04,
      "state": "RUNNING",
      "attempts": 1,
      "data": {
@@ -243,7 +243,7 @@
      }
     },
     {
-     "ts": "2026-12-08T00:11:36.974+00:00",
+     "ts": "2026-12-08T01:06:01.783+00:00",
      "step_id": "reader_open_tray",
      "event": "step_started",
      "duration_s": null,
@@ -253,16 +253,16 @@
      "params": {}
     },
     {
-     "ts": "2026-12-08T00:11:36.980+00:00",
+     "ts": "2026-12-08T01:06:01.790+00:00",
      "step_id": "reader_open_tray",
      "event": "step_ok",
-     "duration_s": 0.006,
+     "duration_s": 0.007,
      "state": "RUNNING",
      "attempts": 1,
      "data": {}
     },
     {
-     "ts": "2026-12-08T00:11:36.980+00:00",
+     "ts": "2026-12-08T01:06:01.790+00:00",
      "step_id": "arm_ot2_to_reader",
      "event": "step_started",
      "duration_s": null,
@@ -275,10 +275,10 @@
      }
     },
     {
-     "ts": "2026-12-08T00:11:37.001+00:00",
+     "ts": "2026-12-08T01:06:01.810+00:00",
      "step_id": "arm_ot2_to_reader",
      "event": "step_ok",
-     "duration_s": 0.021,
+     "duration_s": 0.02,
      "state": "RUNNING",
      "attempts": 1,
      "data": {
@@ -287,7 +287,7 @@
      }
     },
     {
-     "ts": "2026-12-08T00:11:37.001+00:00",
+     "ts": "2026-12-08T01:06:01.810+00:00",
      "step_id": "reader_read",
      "event": "step_started",
      "duration_s": null,
@@ -303,10 +303,10 @@
      }
     },
     {
-     "ts": "2026-12-08T00:11:37.022+00:00",
+     "ts": "2026-12-08T01:06:01.831+00:00",
      "step_id": "reader_read",
      "event": "step_ok",
-     "duration_s": 0.021,
+     "duration_s": 0.02,
      "state": "RUNNING",
      "attempts": 1,
      "data": {
@@ -327,7 +327,7 @@
      }
     },
     {
-     "ts": "2026-12-08T00:11:37.022+00:00",
+     "ts": "2026-12-08T01:06:01.831+00:00",
      "step_id": "arm_reader_to_hotel",
      "event": "step_started",
      "duration_s": null,
@@ -340,10 +340,10 @@
      }
     },
     {
-     "ts": "2026-12-08T00:11:37.043+00:00",
+     "ts": "2026-12-08T01:06:01.851+00:00",
      "step_id": "arm_reader_to_hotel",
      "event": "step_ok",
-     "duration_s": 0.021,
+     "duration_s": 0.02,
      "state": "RUNNING",
      "attempts": 1,
      "data": {
@@ -352,7 +352,7 @@
      }
     },
     {
-     "ts": "2026-12-08T00:11:37.043+00:00",
+     "ts": "2026-12-08T01:06:01.852+00:00",
      "step_id": null,
      "event": "state_changed",
      "duration_s": null,
@@ -361,7 +361,7 @@
      "to_state": "DONE"
     },
     {
-     "ts": "2026-12-08T00:11:37.043+00:00",
+     "ts": "2026-12-08T01:06:01.852+00:00",
      "step_id": null,
      "event": "qc_result",
      "duration_s": null,
@@ -382,10 +382,10 @@
      }
     },
     {
-     "ts": "2026-12-08T00:11:37.043+00:00",
+     "ts": "2026-12-08T01:06:01.852+00:00",
      "step_id": null,
      "event": "run_done",
-     "duration_s": 0.138,
+     "duration_s": 0.136,
      "state": "DONE",
      "qc_passed": true
     }
@@ -397,8 +397,8 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-08T00:11:37.054+00:00",
-   "run_id": "20261208-001137-0757dc",
+   "ts": "2026-12-08T01:06:01.862+00:00",
+   "run_id": "20261208-010601-51c5d7",
    "step_id": null,
    "event": "run_started",
    "duration_s": null,
@@ -415,7 +415,7 @@
    "started_by": "api"
   },
   "run": {
-   "run_id": "20261208-001137-0757dc",
+   "run_id": "20261208-010601-51c5d7",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -439,8 +439,8 @@
      "machine": "orchestrator",
      "action": "preflight",
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
-     "status": "running",
-     "attempts": 1,
+     "status": "pending",
+     "attempts": 0,
      "duration_s": null,
      "error": null,
      "sim_seconds": null
@@ -536,7 +536,7 @@
    "faults": [
     "arm_ot2_to_reader:drop_plate"
    ],
-   "started_at": "2026-12-08T00:11:37.054+00:00",
+   "started_at": "2026-12-08T01:06:01.862+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -547,8 +547,8 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-08T00:11:37.054+00:00",
-   "run_id": "20261208-001137-0757dc",
+   "ts": "2026-12-08T01:06:01.863+00:00",
+   "run_id": "20261208-010601-51c5d7",
    "step_id": null,
    "event": "state_changed",
    "duration_s": null,
@@ -557,7 +557,7 @@
    "to_state": "PREFLIGHT"
   },
   "run": {
-   "run_id": "20261208-001137-0757dc",
+   "run_id": "20261208-010601-51c5d7",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -678,7 +678,7 @@
    "faults": [
     "arm_ot2_to_reader:drop_plate"
    ],
-   "started_at": "2026-12-08T00:11:37.054+00:00",
+   "started_at": "2026-12-08T01:06:01.862+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -689,8 +689,8 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-08T00:11:37.054+00:00",
-   "run_id": "20261208-001137-0757dc",
+   "ts": "2026-12-08T01:06:01.863+00:00",
+   "run_id": "20261208-010601-51c5d7",
    "step_id": "preflight",
    "event": "step_started",
    "duration_s": null,
@@ -699,7 +699,7 @@
    "action": "preflight"
   },
   "run": {
-   "run_id": "20261208-001137-0757dc",
+   "run_id": "20261208-010601-51c5d7",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -820,7 +820,7 @@
    "faults": [
     "arm_ot2_to_reader:drop_plate"
    ],
-   "started_at": "2026-12-08T00:11:37.054+00:00",
+   "started_at": "2026-12-08T01:06:01.862+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -832,7 +832,7 @@
   "type": "event",
   "event": null,
   "run": {
-   "run_id": "20261208-001137-0757dc",
+   "run_id": "20261208-010601-51c5d7",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -953,7 +953,7 @@
    "faults": [
     "arm_ot2_to_reader:drop_plate"
    ],
-   "started_at": "2026-12-08T00:11:37.054+00:00",
+   "started_at": "2026-12-08T01:06:01.862+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -965,7 +965,7 @@
   "type": "event",
   "event": null,
   "run": {
-   "run_id": "20261208-001137-0757dc",
+   "run_id": "20261208-010601-51c5d7",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -1086,7 +1086,7 @@
    "faults": [
     "arm_ot2_to_reader:drop_plate"
    ],
-   "started_at": "2026-12-08T00:11:37.054+00:00",
+   "started_at": "2026-12-08T01:06:01.862+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -1098,7 +1098,7 @@
   "type": "event",
   "event": null,
   "run": {
-   "run_id": "20261208-001137-0757dc",
+   "run_id": "20261208-010601-51c5d7",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -1219,7 +1219,7 @@
    "faults": [
     "arm_ot2_to_reader:drop_plate"
    ],
-   "started_at": "2026-12-08T00:11:37.054+00:00",
+   "started_at": "2026-12-08T01:06:01.862+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -1230,15 +1230,15 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-08T00:11:37.060+00:00",
-   "run_id": "20261208-001137-0757dc",
+   "ts": "2026-12-08T01:06:01.868+00:00",
+   "run_id": "20261208-010601-51c5d7",
    "step_id": "preflight",
    "event": "step_ok",
-   "duration_s": 0.006,
+   "duration_s": 0.005,
    "state": "PREFLIGHT"
   },
   "run": {
-   "run_id": "20261208-001137-0757dc",
+   "run_id": "20261208-010601-51c5d7",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -1264,7 +1264,7 @@
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.006,
+     "duration_s": 0.005,
      "error": null,
      "sim_seconds": null
     },
@@ -1359,7 +1359,7 @@
    "faults": [
     "arm_ot2_to_reader:drop_plate"
    ],
-   "started_at": "2026-12-08T00:11:37.054+00:00",
+   "started_at": "2026-12-08T01:06:01.862+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -1370,8 +1370,8 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-08T00:11:37.060+00:00",
-   "run_id": "20261208-001137-0757dc",
+   "ts": "2026-12-08T01:06:01.868+00:00",
+   "run_id": "20261208-010601-51c5d7",
    "step_id": null,
    "event": "state_changed",
    "duration_s": null,
@@ -1380,7 +1380,7 @@
    "to_state": "RUNNING"
   },
   "run": {
-   "run_id": "20261208-001137-0757dc",
+   "run_id": "20261208-010601-51c5d7",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -1406,7 +1406,7 @@
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.006,
+     "duration_s": 0.005,
      "error": null,
      "sim_seconds": null
     },
@@ -1501,7 +1501,7 @@
    "faults": [
     "arm_ot2_to_reader:drop_plate"
    ],
-   "started_at": "2026-12-08T00:11:37.054+00:00",
+   "started_at": "2026-12-08T01:06:01.862+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -1512,8 +1512,8 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-08T00:11:37.060+00:00",
-   "run_id": "20261208-001137-0757dc",
+   "ts": "2026-12-08T01:06:01.868+00:00",
+   "run_id": "20261208-010601-51c5d7",
    "step_id": "arm_hotel_to_ot2",
    "event": "step_started",
    "duration_s": null,
@@ -1526,7 +1526,7 @@
    }
   },
   "run": {
-   "run_id": "20261208-001137-0757dc",
+   "run_id": "20261208-010601-51c5d7",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -1552,7 +1552,7 @@
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.006,
+     "duration_s": 0.005,
      "error": null,
      "sim_seconds": null
     },
@@ -1647,7 +1647,7 @@
    "faults": [
     "arm_ot2_to_reader:drop_plate"
    ],
-   "started_at": "2026-12-08T00:11:37.054+00:00",
+   "started_at": "2026-12-08T01:06:01.862+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -1658,11 +1658,11 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-08T00:11:37.081+00:00",
-   "run_id": "20261208-001137-0757dc",
+   "ts": "2026-12-08T01:06:01.889+00:00",
+   "run_id": "20261208-010601-51c5d7",
    "step_id": "arm_hotel_to_ot2",
    "event": "step_ok",
-   "duration_s": 0.02,
+   "duration_s": 0.021,
    "state": "RUNNING",
    "attempts": 1,
    "data": {
@@ -1671,7 +1671,7 @@
    }
   },
   "run": {
-   "run_id": "20261208-001137-0757dc",
+   "run_id": "20261208-010601-51c5d7",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -1697,7 +1697,7 @@
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.006,
+     "duration_s": 0.005,
      "error": null,
      "sim_seconds": null
     },
@@ -1708,7 +1708,7 @@
      "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.02,
+     "duration_s": 0.021,
      "error": null,
      "sim_seconds": null
     },
@@ -1792,7 +1792,7 @@
    "faults": [
     "arm_ot2_to_reader:drop_plate"
    ],
-   "started_at": "2026-12-08T00:11:37.054+00:00",
+   "started_at": "2026-12-08T01:06:01.862+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -1803,8 +1803,8 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-08T00:11:37.081+00:00",
-   "run_id": "20261208-001137-0757dc",
+   "ts": "2026-12-08T01:06:01.889+00:00",
+   "run_id": "20261208-010601-51c5d7",
    "step_id": "ot2_run_protocol",
    "event": "step_started",
    "duration_s": null,
@@ -1816,7 +1816,7 @@
    }
   },
   "run": {
-   "run_id": "20261208-001137-0757dc",
+   "run_id": "20261208-010601-51c5d7",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -1842,7 +1842,7 @@
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.006,
+     "duration_s": 0.005,
      "error": null,
      "sim_seconds": null
     },
@@ -1853,7 +1853,7 @@
      "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.02,
+     "duration_s": 0.021,
      "error": null,
      "sim_seconds": null
     },
@@ -1937,7 +1937,7 @@
    "faults": [
     "arm_ot2_to_reader:drop_plate"
    ],
-   "started_at": "2026-12-08T00:11:37.054+00:00",
+   "started_at": "2026-12-08T01:06:01.862+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -1948,8 +1948,8 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-08T00:11:37.121+00:00",
-   "run_id": "20261208-001137-0757dc",
+   "ts": "2026-12-08T01:06:01.930+00:00",
+   "run_id": "20261208-010601-51c5d7",
    "step_id": "ot2_run_protocol",
    "event": "step_ok",
    "duration_s": 0.04,
@@ -1962,7 +1962,7 @@
    }
   },
   "run": {
-   "run_id": "20261208-001137-0757dc",
+   "run_id": "20261208-010601-51c5d7",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -1988,7 +1988,7 @@
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.006,
+     "duration_s": 0.005,
      "error": null,
      "sim_seconds": null
     },
@@ -1999,7 +1999,7 @@
      "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.02,
+     "duration_s": 0.021,
      "error": null,
      "sim_seconds": null
     },
@@ -2083,7 +2083,7 @@
    "faults": [
     "arm_ot2_to_reader:drop_plate"
    ],
-   "started_at": "2026-12-08T00:11:37.054+00:00",
+   "started_at": "2026-12-08T01:06:01.862+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -2094,8 +2094,8 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-08T00:11:37.121+00:00",
-   "run_id": "20261208-001137-0757dc",
+   "ts": "2026-12-08T01:06:01.930+00:00",
+   "run_id": "20261208-010601-51c5d7",
    "step_id": "reader_open_tray",
    "event": "step_started",
    "duration_s": null,
@@ -2105,7 +2105,7 @@
    "params": {}
   },
   "run": {
-   "run_id": "20261208-001137-0757dc",
+   "run_id": "20261208-010601-51c5d7",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -2131,7 +2131,7 @@
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.006,
+     "duration_s": 0.005,
      "error": null,
      "sim_seconds": null
     },
@@ -2142,7 +2142,7 @@
      "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.02,
+     "duration_s": 0.021,
      "error": null,
      "sim_seconds": null
     },
@@ -2226,7 +2226,7 @@
    "faults": [
     "arm_ot2_to_reader:drop_plate"
    ],
-   "started_at": "2026-12-08T00:11:37.054+00:00",
+   "started_at": "2026-12-08T01:06:01.862+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -2237,8 +2237,8 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-08T00:11:37.128+00:00",
-   "run_id": "20261208-001137-0757dc",
+   "ts": "2026-12-08T01:06:01.936+00:00",
+   "run_id": "20261208-010601-51c5d7",
    "step_id": "reader_open_tray",
    "event": "step_ok",
    "duration_s": 0.006,
@@ -2247,7 +2247,7 @@
    "data": {}
   },
   "run": {
-   "run_id": "20261208-001137-0757dc",
+   "run_id": "20261208-010601-51c5d7",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -2273,7 +2273,7 @@
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.006,
+     "duration_s": 0.005,
      "error": null,
      "sim_seconds": null
     },
@@ -2284,7 +2284,7 @@
      "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.02,
+     "duration_s": 0.021,
      "error": null,
      "sim_seconds": null
     },
@@ -2368,7 +2368,7 @@
    "faults": [
     "arm_ot2_to_reader:drop_plate"
    ],
-   "started_at": "2026-12-08T00:11:37.054+00:00",
+   "started_at": "2026-12-08T01:06:01.862+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -2379,8 +2379,8 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-08T00:11:37.128+00:00",
-   "run_id": "20261208-001137-0757dc",
+   "ts": "2026-12-08T01:06:01.936+00:00",
+   "run_id": "20261208-010601-51c5d7",
    "step_id": "arm_ot2_to_reader",
    "event": "step_started",
    "duration_s": null,
@@ -2393,7 +2393,7 @@
    }
   },
   "run": {
-   "run_id": "20261208-001137-0757dc",
+   "run_id": "20261208-010601-51c5d7",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -2419,7 +2419,7 @@
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.006,
+     "duration_s": 0.005,
      "error": null,
      "sim_seconds": null
     },
@@ -2430,7 +2430,7 @@
      "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.02,
+     "duration_s": 0.021,
      "error": null,
      "sim_seconds": null
     },
@@ -2514,7 +2514,7 @@
    "faults": [
     "arm_ot2_to_reader:drop_plate"
    ],
-   "started_at": "2026-12-08T00:11:37.054+00:00",
+   "started_at": "2026-12-08T01:06:01.862+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -2525,8 +2525,8 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-08T00:11:37.138+00:00",
-   "run_id": "20261208-001137-0757dc",
+   "ts": "2026-12-08T01:06:01.947+00:00",
+   "run_id": "20261208-010601-51c5d7",
    "step_id": "arm_ot2_to_reader",
    "event": "step_failed",
    "duration_s": 0.01,
@@ -2536,7 +2536,7 @@
    "error_code": "PLATE_DROPPED"
   },
   "run": {
-   "run_id": "20261208-001137-0757dc",
+   "run_id": "20261208-010601-51c5d7",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -2562,7 +2562,7 @@
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.006,
+     "duration_s": 0.005,
      "error": null,
      "sim_seconds": null
     },
@@ -2573,7 +2573,7 @@
      "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.02,
+     "duration_s": 0.021,
      "error": null,
      "sim_seconds": null
     },
@@ -2657,7 +2657,7 @@
    "faults": [
     "arm_ot2_to_reader:drop_plate"
    ],
-   "started_at": "2026-12-08T00:11:37.054+00:00",
+   "started_at": "2026-12-08T01:06:01.862+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -2668,8 +2668,8 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-08T00:11:37.138+00:00",
-   "run_id": "20261208-001137-0757dc",
+   "ts": "2026-12-08T01:06:01.947+00:00",
+   "run_id": "20261208-010601-51c5d7",
    "step_id": null,
    "event": "state_changed",
    "duration_s": null,
@@ -2678,7 +2678,7 @@
    "to_state": "SAFE_STOP"
   },
   "run": {
-   "run_id": "20261208-001137-0757dc",
+   "run_id": "20261208-010601-51c5d7",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -2704,7 +2704,7 @@
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.006,
+     "duration_s": 0.005,
      "error": null,
      "sim_seconds": null
     },
@@ -2715,7 +2715,7 @@
      "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.02,
+     "duration_s": 0.021,
      "error": null,
      "sim_seconds": null
     },
@@ -2799,7 +2799,7 @@
    "faults": [
     "arm_ot2_to_reader:drop_plate"
    ],
-   "started_at": "2026-12-08T00:11:37.054+00:00",
+   "started_at": "2026-12-08T01:06:01.862+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -2810,8 +2810,8 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-08T00:11:37.139+00:00",
-   "run_id": "20261208-001137-0757dc",
+   "ts": "2026-12-08T01:06:01.947+00:00",
+   "run_id": "20261208-010601-51c5d7",
    "step_id": null,
    "event": "abort_sent",
    "duration_s": 0.001,
@@ -2819,7 +2819,7 @@
    "machine": "arm"
   },
   "run": {
-   "run_id": "20261208-001137-0757dc",
+   "run_id": "20261208-010601-51c5d7",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -2845,7 +2845,7 @@
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.006,
+     "duration_s": 0.005,
      "error": null,
      "sim_seconds": null
     },
@@ -2856,7 +2856,7 @@
      "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.02,
+     "duration_s": 0.021,
      "error": null,
      "sim_seconds": null
     },
@@ -2940,7 +2940,7 @@
    "faults": [
     "arm_ot2_to_reader:drop_plate"
    ],
-   "started_at": "2026-12-08T00:11:37.054+00:00",
+   "started_at": "2026-12-08T01:06:01.862+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -2951,8 +2951,8 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-08T00:11:37.140+00:00",
-   "run_id": "20261208-001137-0757dc",
+   "ts": "2026-12-08T01:06:01.948+00:00",
+   "run_id": "20261208-010601-51c5d7",
    "step_id": null,
    "event": "abort_sent",
    "duration_s": 0.0,
@@ -2960,7 +2960,7 @@
    "machine": "ot2"
   },
   "run": {
-   "run_id": "20261208-001137-0757dc",
+   "run_id": "20261208-010601-51c5d7",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -2986,7 +2986,7 @@
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.006,
+     "duration_s": 0.005,
      "error": null,
      "sim_seconds": null
     },
@@ -2997,7 +2997,7 @@
      "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.02,
+     "duration_s": 0.021,
      "error": null,
      "sim_seconds": null
     },
@@ -3069,8 +3069,8 @@
      "holding_plate": null
     },
     "reader": {
-     "state": "IDLE",
-     "detail": "",
+     "state": "ABORTED",
+     "detail": "abort sent",
      "holding_plate": null
     }
    },
@@ -3081,7 +3081,7 @@
    "faults": [
     "arm_ot2_to_reader:drop_plate"
    ],
-   "started_at": "2026-12-08T00:11:37.054+00:00",
+   "started_at": "2026-12-08T01:06:01.862+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -3092,16 +3092,16 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-08T00:11:37.141+00:00",
-   "run_id": "20261208-001137-0757dc",
+   "ts": "2026-12-08T01:06:01.948+00:00",
+   "run_id": "20261208-010601-51c5d7",
    "step_id": null,
    "event": "abort_sent",
-   "duration_s": 0.001,
+   "duration_s": 0.0,
    "state": "SAFE_STOP",
    "machine": "reader"
   },
   "run": {
-   "run_id": "20261208-001137-0757dc",
+   "run_id": "20261208-010601-51c5d7",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -3127,7 +3127,7 @@
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.006,
+     "duration_s": 0.005,
      "error": null,
      "sim_seconds": null
     },
@@ -3138,7 +3138,7 @@
      "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.02,
+     "duration_s": 0.021,
      "error": null,
      "sim_seconds": null
     },
@@ -3222,7 +3222,7 @@
    "faults": [
     "arm_ot2_to_reader:drop_plate"
    ],
-   "started_at": "2026-12-08T00:11:37.054+00:00",
+   "started_at": "2026-12-08T01:06:01.862+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -3234,7 +3234,7 @@
   "type": "event",
   "event": null,
   "run": {
-   "run_id": "20261208-001137-0757dc",
+   "run_id": "20261208-010601-51c5d7",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -3260,7 +3260,7 @@
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.006,
+     "duration_s": 0.005,
      "error": null,
      "sim_seconds": null
     },
@@ -3271,7 +3271,7 @@
      "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.02,
+     "duration_s": 0.021,
      "error": null,
      "sim_seconds": null
     },
@@ -3355,7 +3355,7 @@
    "faults": [
     "arm_ot2_to_reader:drop_plate"
    ],
-   "started_at": "2026-12-08T00:11:37.054+00:00",
+   "started_at": "2026-12-08T01:06:01.862+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -3367,7 +3367,7 @@
   "type": "event",
   "event": null,
   "run": {
-   "run_id": "20261208-001137-0757dc",
+   "run_id": "20261208-010601-51c5d7",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -3393,7 +3393,7 @@
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.006,
+     "duration_s": 0.005,
      "error": null,
      "sim_seconds": null
     },
@@ -3404,7 +3404,7 @@
      "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.02,
+     "duration_s": 0.021,
      "error": null,
      "sim_seconds": null
     },
@@ -3488,7 +3488,7 @@
    "faults": [
     "arm_ot2_to_reader:drop_plate"
    ],
-   "started_at": "2026-12-08T00:11:37.054+00:00",
+   "started_at": "2026-12-08T01:06:01.862+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -3500,7 +3500,7 @@
   "type": "event",
   "event": null,
   "run": {
-   "run_id": "20261208-001137-0757dc",
+   "run_id": "20261208-010601-51c5d7",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -3526,7 +3526,7 @@
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.006,
+     "duration_s": 0.005,
      "error": null,
      "sim_seconds": null
     },
@@ -3537,7 +3537,7 @@
      "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.02,
+     "duration_s": 0.021,
      "error": null,
      "sim_seconds": null
     },
@@ -3621,7 +3621,7 @@
    "faults": [
     "arm_ot2_to_reader:drop_plate"
    ],
-   "started_at": "2026-12-08T00:11:37.054+00:00",
+   "started_at": "2026-12-08T01:06:01.862+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -3632,8 +3632,8 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-08T00:11:37.143+00:00",
-   "run_id": "20261208-001137-0757dc",
+   "ts": "2026-12-08T01:06:01.950+00:00",
+   "run_id": "20261208-010601-51c5d7",
    "step_id": null,
    "event": "state_changed",
    "duration_s": null,
@@ -3642,7 +3642,7 @@
    "to_state": "FAILED"
   },
   "run": {
-   "run_id": "20261208-001137-0757dc",
+   "run_id": "20261208-010601-51c5d7",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -3668,7 +3668,7 @@
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.006,
+     "duration_s": 0.005,
      "error": null,
      "sim_seconds": null
     },
@@ -3679,7 +3679,7 @@
      "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.02,
+     "duration_s": 0.021,
      "error": null,
      "sim_seconds": null
     },
@@ -3763,7 +3763,7 @@
    "faults": [
     "arm_ot2_to_reader:drop_plate"
    ],
-   "started_at": "2026-12-08T00:11:37.054+00:00",
+   "started_at": "2026-12-08T01:06:01.862+00:00",
    "ended_at": null,
    "duration_s": null,
    "abort_requested": false,
@@ -3774,17 +3774,17 @@
  {
   "type": "event",
   "event": {
-   "ts": "2026-12-08T00:11:37.143+00:00",
-   "run_id": "20261208-001137-0757dc",
+   "ts": "2026-12-08T01:06:01.950+00:00",
+   "run_id": "20261208-010601-51c5d7",
    "step_id": "arm_ot2_to_reader",
    "event": "run_failed",
-   "duration_s": 0.089,
+   "duration_s": 0.088,
    "state": "FAILED",
    "failure_category": "PLATE_DROPPED",
    "error": "plate dropped between ot2_slot_1 and reader_tray (simulated)"
   },
   "run": {
-   "run_id": "20261208-001137-0757dc",
+   "run_id": "20261208-010601-51c5d7",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -3810,7 +3810,7 @@
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.006,
+     "duration_s": 0.005,
      "error": null,
      "sim_seconds": null
     },
@@ -3821,7 +3821,7 @@
      "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.02,
+     "duration_s": 0.021,
      "error": null,
      "sim_seconds": null
     },
@@ -3905,9 +3905,9 @@
    "faults": [
     "arm_ot2_to_reader:drop_plate"
    ],
-   "started_at": "2026-12-08T00:11:37.054+00:00",
-   "ended_at": "2026-12-08T00:11:37.143+00:00",
-   "duration_s": 0.089,
+   "started_at": "2026-12-08T01:06:01.862+00:00",
+   "ended_at": "2026-12-08T01:06:01.950+00:00",
+   "duration_s": 0.088,
    "abort_requested": false,
    "n_events": 25,
    "simulated": true
@@ -3916,7 +3916,7 @@
  {
   "type": "run_finished",
   "run": {
-   "run_id": "20261208-001137-0757dc",
+   "run_id": "20261208-010601-51c5d7",
    "plan": "water_run",
    "mode": "plain",
    "options": {
@@ -3942,7 +3942,7 @@
      "description": "Check every machine is present, connected, idle, and can do its planned actions.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.006,
+     "duration_s": 0.005,
      "error": null,
      "sim_seconds": null
     },
@@ -3953,7 +3953,7 @@
      "description": "Arm picks the empty plate from the plate hotel (storage rack) and places it on OT-2 deck slot 1.",
      "status": "ok",
      "attempts": 1,
-     "duration_s": 0.02,
+     "duration_s": 0.021,
      "error": null,
      "sim_seconds": null
     },
@@ -4037,9 +4037,9 @@
    "faults": [
     "arm_ot2_to_reader:drop_plate"
    ],
-   "started_at": "2026-12-08T00:11:37.054+00:00",
-   "ended_at": "2026-12-08T00:11:37.143+00:00",
-   "duration_s": 0.089,
+   "started_at": "2026-12-08T01:06:01.862+00:00",
+   "ended_at": "2026-12-08T01:06:01.950+00:00",
+   "duration_s": 0.088,
    "abort_requested": false,
    "n_events": 25,
    "simulated": true

@@ -44,7 +44,8 @@ def make_drivers(*, ot2: str = "sim", arm: str = "mujoco", base_dir: str | Path 
     """The machines for a normal run, all standing on one shared bench (FakeWorld).
 
     ot2="sim": Opentrons' simulator runs the protocol; ot2="fake": instant stand-in.
-    arm="mujoco": the SO-101 in MuJoCo physics; arm="fake": the 1-second stand-in.
+    arm="mujoco": the SO-101 in MuJoCo physics, and the reader's tray slides in the same physics
+    (its measurement stays a mock); arm="fake": the 1-second stand-in (and the mock reader).
     arm_speed: None = MuJoCo runs as fast as it can; 1.0 = real time (for the viewer).
     ot2_python: the Python that runs Opentrons' simulator (default: $BENCHPILOT_OT2_PYTHON or this one).
     setup: the MuJoCo bench (sim/layout.py). "standard": hotel, OT-2 and reader, with the
@@ -66,7 +67,10 @@ def make_drivers(*, ot2: str = "sim", arm: str = "mujoco", base_dir: str | Path 
     if arm == "mujoco":
         from .mujoco_arm import MujocoArm  # loads MuJoCo only when it is used
 
+        from .mujoco_reader import MujocoPlateReader
+
         drivers["arm"] = MujocoArm("arm", world=world, faults=faults, speed=arm_speed, setup=setup)
+        drivers["reader"] = MujocoPlateReader("reader", arm=drivers["arm"], faults=faults)
         if setup == "centrifuge":
             from .mujoco_centrifuge import MujocoCentrifuge
 

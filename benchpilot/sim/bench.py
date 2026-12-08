@@ -218,6 +218,9 @@ class Bench:
         self.arm_act = [self.m.actuator(j).id for j in ARM_JOINTS]
         self.grip_act = self.m.actuator(GRIPPER).id
         self.tray_act = self.m.actuator("reader_tray").id
+        tray_joint = int(self.m.actuator_trnid[self.tray_act][0])
+        self.tray_adr = int(self.m.jnt_qposadr[tray_joint])
+        self.tray_dof = int(self.m.jnt_dofadr[tray_joint])
         joints = {self.m.joint(i).name for i in range(self.m.njnt)}
         self.has_rail = RAIL_JOINT in joints
         self.has_centrifuge = ROTOR_JOINT in joints
@@ -499,6 +502,36 @@ class Bench:
             self.d.ctrl[self.tray_act] = a + (0.5 - 0.5 * math.cos(math.pi * k / n)) * (b - a)
             self._run(self.dt)
         self._run(0.3)
+
+    def tray_closed(self) -> bool:
+        """Is the reader tray slid in (more than half way)?"""
+        return float(self.d.qpos[self.tray_adr]) < -L.READER_TRAY_TRAVEL / 2
+
+    def put_tray(self, closed: bool) -> None:
+        """Set the reader tray in or out at once, with no motion (only to match a machine's
+        starting state when a run connects, before anything moves)."""
+        q = -L.READER_TRAY_TRAVEL if closed else 0.0
+        self.d.ctrl[self.tray_act] = q
+        self.d.qpos[self.tray_adr] = q
+        self.d.qvel[self.tray_dof] = 0.0
+        mujoco.mj_forward(self.m, self.d)
+
+    def wait(self, seconds: float) -> None:
+        """Let the physics run with nothing commanded (e.g. while the reader measures)."""
+        self._run(seconds)
+
+    def arm_near_reader_tray(self) -> bool:
+        """Is any part of the arm (or a plate it carries) where the reader tray and its plate slide
+        in and out? The tray must not close on it. Bounding boxes, so this errs on the side of "near"."""
+        x, y = L.READER_TRAY_OPEN
+        lo = np.array([x - L.READER_SLOT_HALF_X - 0.01, y - L.READER_TRAY_TRAVEL - 0.075, 0.0])
+        hi = np.array([x + L.READER_SLOT_HALF_X + 0.01, y + 0.075, L.READER_SLOT_Z[1] + 0.015])
+        g = self.arm_and_plate_geoms if self.holding else self.arm_geoms
+        box = self.m.geom_aabb[g]
+        rot = self.d.geom_xmat[g].reshape(-1, 3, 3)
+        centre = self.d.geom_xpos[g] + np.einsum("nij,nj->ni", rot, box[:, :3])
+        half = np.einsum("nij,nj->ni", np.abs(rot), box[:, 3:])
+        return bool(np.any(np.all((centre + half > lo) & (centre - half < hi), axis=1)))
 
     # --- the centrifuge (centrifuge setup) ----------------------------------------------------
     # The rotor is a rigid body on a hinge, turned by a torque-limited motor (scene.py); these

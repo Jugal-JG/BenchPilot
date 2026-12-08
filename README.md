@@ -393,6 +393,12 @@ workcell node publishes the poses on `/benchpilot/bench/motion`).
 - **The rotor**: a spinning rotor is drawn slowed to 40 rpm (a screen can't show
   1000 rpm), and the caption gives the real speed. Once it slows it is drawn where the
   physics has it.
+- **The reader's tray**: in a run with the MuJoCo arm the reader's tray is in the same
+  physics. It starts closed, slides out for the arm, and for the read it pulls the plate
+  into the reader, holds it there while it measures, and pushes it back out. The
+  measurement is still the mock's (from the simulated volumes). A fault on the read
+  happens before the tray moves, so the plate stays on the open tray; the tray won't
+  close on the arm.
 - Not moving in 3D: the OT-2's pipette (the Opentrons simulator has no motion) and the
   water (the wells change colour with the simulated volume).
 
@@ -938,6 +944,8 @@ benchpilot/
       template.py            milestone 11: copy this to add a machine (a working plate sealer
                              example, with the steps to follow)
       centrifuge.py          milestone 11: the mock centrifuge (lid, spin, balance, coasting rotor)
+      mujoco_reader.py       the reader with its tray in the physics bench: the tray slides the plate
+                             in for the read and back out (the measurement stays the mock's)
       mujoco_centrifuge.py   the centrifuge in the physics bench: the mock's rules, with the rotor
                              and lid driven in MuJoCo (the liquid is not simulated)
       __init__.py            exports the driver classes. `make_drivers()` builds the machines for a
@@ -1027,6 +1035,9 @@ benchpilot/
                              clear, the cycle through the centrifuge, rotor speed and index, the
                              spin plan DONE, the lid won't close on the arm, an abort mid-spin
     test_view3d.py           the 3D view's scene and frames, the routes, recording and replay
+    test_reader_tray.py      the plate rides into the reader on its tray for the read (both benches);
+                             the tray starts closed, won't close on the arm, stays out on a hung read,
+                             and stops where it is on an abort
     test_friction_grip.py    milestone 12: no weld left; only the pads touch the held plate and friction
                              carries its weight; the approach beside the plate is clear; friction 0.15
                              still holds; friction 0.03 slips on the lift and the arm stops; friction

@@ -66,7 +66,7 @@ def cmd_run(args: argparse.Namespace) -> int:
 
     print(f"BenchPilot: running plan '{plan.name}' ({len(plan.steps)} steps), run_id={orch.run_id}")
     arm_name = "MuJoCo SO-101 (physics)" if args.arm == "mujoco" else "fake"
-    machines = f"arm={arm_name}, ot2={'Opentrons simulator' if args.ot2 == 'sim' else 'fake'}, reader=mock"
+    machines = f"arm={arm_name}, ot2={'Opentrons simulator' if args.ot2 == 'sim' else 'fake'}, reader={'mock, tray in the physics' if args.arm == 'mujoco' else 'mock'}"
     if "centrifuge" in plan.machines:
         machines += ", centrifuge=" + ("MuJoCo rotor and lid (liquid not simulated)" if setup == "centrifuge" else "mock")
     print(f"Machines: {machines}")
