@@ -118,7 +118,9 @@ Nothing is hosted anywhere.
 | Route | What it does |
 |---|---|
 | `GET /api/plans` | the plans in `plans\` |
-| `POST /api/runs` | start a run: `{"plan": "water_run"}` plus optional `faults`, `arm` (`mujoco`/`fake`), `ot2` (`sim`/`fake`), `step_timeout_s`, `speed` |
+| `POST /api/runs` | start a run: `{"plan": "water_run"}` plus optional `faults`, `arm` (`mujoco`/`fake`), `ot2` (`sim`/`fake`), `step_timeout_s`, `speed`, `arm_speed` (the MuJoCo arm's pace, e.g. `1` for real time), `setup` (`auto`/`standard`/`centrifuge`) |
+| `GET /api/sim/scene?setup=standard` | the bench's shapes for the 3D view (`centrifuge` for the other bench) |
+| `GET /api/runs/{run_id}/motion` | a MuJoCo run's recorded motion, for replay |
 | `GET /api/runs/current` | the run that is going (or the last one): state, current step, each step, each machine, failure category |
 | `POST /api/runs/current/abort` | abort it: the same safe stop as a timeout, and the run ends `FAILED`, `OPERATOR_ABORT` |
 | `GET /api/runs`, `GET /api/runs/{run_id}` | run history from the log files, and any one run |
