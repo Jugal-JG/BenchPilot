@@ -38,6 +38,8 @@ HISTORY_LIMIT = 200
 #: s of wall time between two 3D-view frames pushed to the browser (at most 30 a second;
 #: a run going faster than real time is shown fast-forward, every frame is still recorded)
 PUSH_DT = 1.0 / 30.0
+#: s a new run waits for the last one to finish saving its 3D recording (it has ended already)
+FINISHING_WAIT_S = 15.0
 #: The 3D view's recording of a run, next to its log: runs/<run_id>.motion.json.gz
 MOTION_SUFFIX = ".motion.json.gz"
 
@@ -157,6 +159,7 @@ class RunManager:
     def start(self, opts: RunOptions) -> dict[str, Any]:
         """Start a run in the background and return its first view. Raises RunBusy if
         one is going, LookupError for an unknown plan, ValueError for bad options."""
+        self._wait_for_finishing_run()
         with self._lock:
             if self._orch is not None and self._thread is not None and self._thread.is_alive():
                 raise RunBusy(self._orch.run_id)
@@ -193,6 +196,14 @@ class RunManager:
             self._thread.start()
             return view.to_dict()
 
+    def _wait_for_finishing_run(self) -> None:
+        """A run that has ended may still be saving its 3D recording for a moment: wait for
+        that (outside the lock, which the run's thread takes on its way out)."""
+        with self._lock:
+            t, view = self._thread, self._view
+        if t is not None and t.is_alive() and view is not None and view.finished:
+            t.join(FINISHING_WAIT_S)
+
     def _run(self, orch: Orchestrator) -> None:
         result = orch.run()
         with self._lock:
@@ -219,7 +230,7 @@ class RunManager:
         with self._lock:
             orch = self._orch
             alive = self._thread is not None and self._thread.is_alive()
-            if orch is None or not alive:
+            if orch is None or not alive or (self._view is not None and self._view.finished):
                 raise LookupError("no run is going")
             if run_id and run_id != orch.run_id:
                 raise LookupError(f"run {run_id} is not the current run ({orch.run_id})")

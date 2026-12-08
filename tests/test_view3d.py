@@ -10,6 +10,7 @@ import base64
 import gzip
 import json
 import math
+import time
 
 import numpy as np
 import pytest
@@ -153,7 +154,9 @@ def test_a_mujoco_run_pushes_frames_and_records_them(client, manager, scene):
                 wells.append(m)
             elif m["type"] == "run_finished":
                 break  # the run's last pose was pushed just before this
-    assert len(bench) > 10
+    # The push to the browser is limited to 30 a second of wall time, so on a fast computer
+    # this quick run pushes only a few frames; the key frames (each move's end) always go.
+    assert len(bench) >= 3
     times = [m["t"] for m in bench]
     assert times == sorted(times)
     # the plate started in the hotel and ended low down (dropped mid-carry)
@@ -271,3 +274,20 @@ def test_spin_plan_on_the_centrifuge_bench_through_the_api(client, manager):
     # and the stand-in arm can't be put on the centrifuge bench
     r = client.post("/api/runs", json={"plan": "water_spin_run", "arm": "fake", "setup": "centrifuge"})
     assert r.status_code == 400 and "MuJoCo arm" in json.dumps(r.json())
+
+
+def test_a_new_run_waits_for_the_last_one_to_save_its_recording(client, manager):
+    """Once a run reports finished, a new one starts at once, even while the last is still
+    saving its 3D recording (over ROS 2 it waits a moment for frames on their way first)."""
+    manager.motion_grace_s = 1.5
+    r = client.post("/api/runs", json={"plan": "water_run", "arm": "fake", "ot2": "fake"})
+    assert r.status_code == 202
+    end = time.monotonic() + 30
+    while not client.get("/api/runs/current").json()["finished"]:
+        assert time.monotonic() < end
+        time.sleep(0.02)
+    assert manager.busy  # still in the grace time
+    assert client.post("/api/runs/current/abort").status_code == 409  # nothing left to abort
+    r = client.post("/api/runs", json={"plan": "water_run", "arm": "fake", "ot2": "fake"})
+    assert r.status_code == 202, r.json()
+    assert manager.wait(30)
