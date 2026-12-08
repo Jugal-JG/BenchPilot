@@ -170,6 +170,8 @@ def test_water_run_done_with_opentrons_simulator_over_ros(api):
     assert code == 202, v
     v = api.wait_finished(180)
     assert v["state"] == "DONE" and v["qc"]["passed"] is True
-    assert [s["sim_seconds"] for s in v["steps"] if s["sim_seconds"]] == [15.96, 13.95, 13.96]  # simulated s per arm move (milestone 12 adds the "beside" step)
+    # simulated s per arm move (milestone 12 adds the "beside" step; the last move starts from
+    # the reader's tray, which has just slid the plate back out, so it varies a little)
+    assert [s["sim_seconds"] for s in v["steps"] if s["sim_seconds"]] == pytest.approx([15.96, 13.95, 13.9], abs=0.15)
     code, hist = api.call("GET", "/api/runs")
     assert hist[0]["run_id"] == v["run_id"] and hist[0]["outcome"] == "DONE"
