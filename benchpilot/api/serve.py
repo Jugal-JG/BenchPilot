@@ -5,6 +5,9 @@
 
 For the ROS 2 mode (Ubuntu), use `ros2 launch benchpilot_ros api.launch.py` instead:
 it starts the zone lock, the workcell and this same API over ROS 2 in one go.
+
+Both load `.env` from the project folder first (see benchpilot/envfile.py), so the
+plan assistant's model and API key can live there; your real environment wins.
 """
 
 from __future__ import annotations
@@ -27,11 +30,23 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
                    help="the built dashboard folder (default: dashboard/dist)")
 
 
+def load_local_env(root: str | Path = ROOT) -> Any:
+    """Load <root>/.env (if there is one) and say which names it set. Never prints values."""
+    from ..envfile import FILENAME, load_env_file
+
+    result = load_env_file(Path(root) / FILENAME)
+    print(f"Settings: {result.summary()}")
+    return result
+
+
 def build_app(manager: Any, dashboard: str | None) -> Any:
     from .app import create_app
     from .assistant_routes import make_assistant
 
-    return create_app(manager, dashboard_dir=dashboard, assistant=make_assistant(manager))
+    service = make_assistant(manager)
+    a = service.assistant
+    print(f"Plan assistant: on ({a.model_name})" if a.available else f"Plan assistant: off ({a.reason})")
+    return create_app(manager, dashboard_dir=dashboard, assistant=service)
 
 
 def serve(app: Any, manager: Any, host: str, port: int) -> int:
@@ -52,5 +67,6 @@ def serve(app: Any, manager: Any, host: str, port: int) -> int:
 def cmd_serve(args: argparse.Namespace) -> int:
     from .runner import PlainBackend, RunManager
 
+    load_local_env(ROOT)
     manager = RunManager(PlainBackend(ot2_python=args.ot2_python), root=ROOT, runs_dir=args.runs_dir)
     return serve(build_app(manager, args.dashboard), manager, args.host, args.port)

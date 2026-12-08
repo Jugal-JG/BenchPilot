@@ -1,0 +1,7 @@
+# Optional: what the plan assistant needs to call a real model (Gemini 3.5 Flash-Lite).
+# Not needed for the tests or CI, which use a fake model. Install on top of the usual
+# requirements, in the same environment:
+#   python -m pip install -r requirements-llm.txt
+# These versions work with the langchain-core==1.8.5 that requirements.txt pins.
+langchain==1.5.2
+langchain-google-genai==4.5.4

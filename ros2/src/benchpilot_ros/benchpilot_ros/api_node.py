@@ -30,7 +30,7 @@ from benchpilot_interfaces.srv import Configure
 from std_msgs.msg import String
 
 from benchpilot.api.runner import RunManager, RunOptions
-from benchpilot.api.serve import ROOT, build_app, serve
+from benchpilot.api.serve import ROOT, build_app, load_local_env, serve
 from benchpilot.drivers import Driver
 from benchpilot.plan import Plan
 
@@ -90,6 +90,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--runs-dir", default=None, help="where run logs go (default: runs/ in the BenchPilot folder)")
     parser.add_argument("--dashboard", default=None, help="the built dashboard (default: <root>/dashboard/dist)")
     args = parser.parse_args(ros_args)
+    load_local_env(args.root)  # <root>/.env: the plan assistant's model and key; real env vars win
 
     rclpy.init(args=argv)
     node = SchedulerNode("benchpilot_api")

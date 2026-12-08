@@ -201,25 +201,57 @@ draft with any error can't be approved; you can edit it (as JSON) and check it a
 The pasted text is handed to the model as data, never as instructions, and the
 protocol file is written by BenchPilot's own template, not by the model.
 
-**Plugging in a model.** BenchPilot doesn't pick a provider. Install LangChain and the
-package for the provider you want, set the provider's API key the way that package
-expects, and tell BenchPilot which model to use with `BENCHPILOT_LLM` in the form
-`provider:model`, before you start the API:
+**Plugging in a model (the `.env` file).** BenchPilot doesn't pick a provider; the
+committed `.env.example` is set up for Google's Gemini 3.5 Flash-Lite
+(`BENCHPILOT_LLM=google_genai:gemini-3.5-flash-lite`). Install the two optional
+packages once, copy the template to `.env`, paste your key after `GOOGLE_API_KEY=`
+(get one in Google AI Studio), and start the API. Windows, Command Prompt:
 
 ```bat
-:: Command Prompt (in Ubuntu: export NAME=value instead of set)
-pip install langchain langchain-anthropic
-set ANTHROPIC_API_KEY=your-key
-set BENCHPILOT_LLM=anthropic:the-model-name
+cd C:\Users\jugal\Desktop\Projects\Robots\benchpilot
+.venv\Scripts\activate.bat
+python -m pip install -r requirements-llm.txt
+copy .env.example .env
+notepad .env
 python -m benchpilot serve
 ```
 
-Other providers work the same way, for example `langchain-openai` with `OPENAI_API_KEY`
+Ubuntu (WSL), plain Python or ROS 2:
+
+```bash
+cd ~/benchpilot
+source ros2/env.sh
+python -m pip install -r requirements-llm.txt
+cp .env.example .env
+nano .env                               # paste the key after GOOGLE_API_KEY=, then Ctrl+O, Enter, Ctrl+X
+python -m benchpilot serve              # or: ros2 launch benchpilot_ros api.launch.py
+```
+
+At startup the console names what it loaded, never the values, and whether the
+assistant is on, for example:
+
+```text
+Settings: loaded BENCHPILOT_LLM, GOOGLE_API_KEY from .env (values not shown)
+Plan assistant: on (google_genai:gemini-3.5-flash-lite)
+```
+
+The rules: `.env` is git-ignored (only `.env.example`, which has no key, is committed);
+anything already set in your environment wins over `.env`; an empty line like
+`GOOGLE_API_KEY=` counts as not set; Notepad's encoding and line ends are fine.
+`python -m benchpilot serve` and the ROS 2 api node read `.env` from the project
+folder; other commands don't need it. BenchPilot never stores or logs the key, and
+masks it as `***` if a provider's error message ever contains it. The provider's
+package reads it from the environment.
+
+Other providers work the same way: install their LangChain package and set their
+own key, for example `langchain-anthropic` with `ANTHROPIC_API_KEY` and
+`BENCHPILOT_LLM=anthropic:the-model-name`, `langchain-openai` with `OPENAI_API_KEY`
 and `BENCHPILOT_LLM=openai:the-model-name`, or `langchain-ollama` with
-`BENCHPILOT_LLM=ollama:the-model-name` for a model running on your own computer (no
-key). The key stays in your environment: BenchPilot never reads, stores or logs it, and
-the provider's package reads it. The model must support structured output (LangChain's
-`with_structured_output`); only the fake model in the tests has been tried here.
+`BENCHPILOT_LLM=ollama:the-model-name` for a model on your own computer (no key).
+You can still use plain `set NAME=value` (Ubuntu: `export NAME=value`) instead of
+`.env`. The model must support structured output (LangChain's
+`with_structured_output`). The tests use a fake model; loading Gemini 3.5 Flash-Lite
+with these versions is tested, but no real request has been sent from here.
 
 Without `BENCHPILOT_LLM` the assistant is off: the dashboard says how to turn it on,
 and you can still write a draft by hand and have it checked. The routes:
@@ -886,6 +918,9 @@ to read by eye and easy to load later (`pandas.read_json(path, lines=True)`).
 benchpilot/
   README.md                  this file
   requirements.txt           the Python packages to install (and why opentrons is pinned)
+  requirements-llm.txt       optional: LangChain + Gemini's package, for the plan assistant's real model
+  .env.example               the settings template: copy to .env and paste your API key (see "The plan
+                             assistant"). .env itself is git-ignored and never committed
   pyproject.toml             project name, allowed Python versions, and pytest settings
   .gitignore                 tells git to skip the venv, caches and run logs
   .vscode/settings.json      tells VS Code to use .venv's Python and to find the tests
@@ -923,6 +958,8 @@ benchpilot/
     report.py                milestone 6: reads every run log in a folder; prints the success rate
                              (Wilson 95% interval), failures by category, step durations and any
                              logs it couldn't use; draws the chart titled "simulated"
+    envfile.py               reads .env (NAME=value lines) into the environment at startup;
+                             your real environment wins; reports names, never values
     runlog.py                writes the runs/<run_id>.jsonl file, and prints the one-line-per-event
                              console output you see while a run is going
     api/                     milestone 8: the REST API
@@ -1046,6 +1083,8 @@ benchpilot/
                              clear error; approving only saves; the pasted text stays data; every
                              check of the validator; the catalog matches Opentrons; an approved
                              plan runs DONE with Opentrons' simulator (run by the test, not the assistant)
+    test_envfile.py          the .env file: loaded, your environment wins, a missing file is fine,
+                             the key never reaches the console, .env stays git-ignored
     test_mujoco_arm.py       milestone 5: the whole plan runs DONE on the MuJoCo arm with both sims
                              agreeing on the plate; each fault as physics; the zone lock (arm and
                              OT-2 can't both hold it, every move takes it, the monitor catches a

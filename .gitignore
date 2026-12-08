@@ -10,6 +10,8 @@ runs/
 # Local settings and secrets: never commit these
 .env
 .env.*
+# ...except the template, which has no key in it (copy it to .env)
+!.env.example
 *.local.json
 .claude/settings.local.json
 
