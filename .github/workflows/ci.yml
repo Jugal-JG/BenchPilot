@@ -1,8 +1,9 @@
-# BenchPilot CI (milestone 11): on every push and pull request, run the tests.
+# BenchPilot CI: on every push and pull request, run the tests.
 # Everything here is simulation: no hardware, no hosting, nothing deployed.
 #
 #   core       Python 3.11: every unit test and the headless simulator tests
-#              (MuJoCo physics with no window, Opentrons' own OT-2 simulator)
+#              (MuJoCo physics with no window, Opentrons' own OT-2 simulator), and the
+#              Grafana exporter against a throwaway PostgreSQL
 #   dashboard  Node 22: the dashboard's type check and tests, and a check that the
 #              committed dashboard/dist was built from the committed source
 #   ros        ROS 2 Lyrical on Ubuntu 26.04 (the same image as the cloud tests):
@@ -25,6 +26,21 @@ jobs:
   core:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      BENCHPILOT_TEST_DATABASE_URL: postgresql://postgres:ci@127.0.0.1:5432/postgres
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -32,8 +48,8 @@ jobs:
           python-version: "3.11"
           cache: pip
       - name: Install
-        run: python -m pip install -r requirements.txt
-      - name: Tests (unit + headless sim)
+        run: python -m pip install -r requirements.txt -r requirements-grafana.txt
+      - name: Tests (unit + headless sim + Grafana exporter)
         run: python -m pytest -q -ra
 
   dashboard:

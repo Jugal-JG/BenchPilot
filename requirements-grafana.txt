@@ -1,0 +1,4 @@
+# The Grafana exporter (python -m benchpilot export): reads run logs, writes PostgreSQL.
+# Only needed to run the exporter on this computer; `docker compose` in grafana/
+# builds its own copy. Install with:  python -m pip install -r requirements-grafana.txt
+psycopg[binary]==3.3.10

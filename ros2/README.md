@@ -1,9 +1,9 @@
-# BenchPilot on ROS 2 (milestone 7)
+# BenchPilot on ROS 2
 
 The same simulated bench, run over ROS 2 Lyrical Luth instead of plain Python calls.
-Nothing about the simulation changed: the MuJoCo arm, Opentrons' simulator, the mock
-reader, the orchestrator's state machine, retries and safe stop are the same code.
-What changed is how the pieces talk to each other.
+The MuJoCo arm, Opentrons' simulator, the mock reader and centrifuge, the orchestrator's
+state machine, retries and safe stop are the same code as `python -m benchpilot run`;
+ROS 2 is how the pieces talk to each other.
 
 **Every number in this project is a simulation number.** There is no hardware.
 
@@ -38,15 +38,14 @@ What changed is how the pieces talk to each other.
 - **The scheduler is an rclpy action client** running the same orchestrator as `python -m benchpilot run`.
 
 The workcell node serves every machine `make_drivers()` builds, each with its own
-action and services under `/benchpilot/<machine>/`: arm, ot2, reader, and since
-milestone 11 the mock centrifuge (`plans/water_spin_run.yaml`, with the stand-in arm).
+action and services under `/benchpilot/<machine>/`: arm, ot2, reader, and the mock
+centrifuge (`plans/water_spin_run.yaml`, with the stand-in arm).
 A new machine made from `benchpilot/drivers/template.py` appears here with no change
 to the ROS code.
 
 Why the machines share one node: they stand on one simulated bench (where the
 plate is, whether the reader tray is open, how much liquid is in each well). Splitting
-them into separate processes would mean rewriting that shared state, which this
-milestone does not touch. Why the C++ node is the zone lock and not the arm: the arm's
+them into separate processes would mean splitting that shared state across processes. Why the C++ node is the zone lock and not the arm: the arm's
 physics is Python MuJoCo, so a C++ arm node would only pass calls through to Python.
 The zone lock is a small piece of logic both machines depend on, and it stands alone.
 
@@ -128,8 +127,6 @@ Clone inside Ubuntu's own disk (`~/`), not under `/mnt/c/`: builds there are muc
 cd ~
 git clone https://github.com/Jugal-JG/BenchPilot.git benchpilot
 cd benchpilot
-git checkout claude/project-thread-xf5esf      # milestones 7 to 12, until merged into main
-
 bash ros2/setup_venvs.sh                       # the two Python environments (about a minute)
 source ros2/env.sh                             # ROS 2 + .venv-ros + BENCHPILOT_OT2_PYTHON
 rosdep install --from-paths ros2/src --ignore-src -y   # test tools (pytest, launch_testing)
@@ -196,7 +193,10 @@ ros2 topic echo /benchpilot/run_state
 (Run the `send_goal` line only after `connect`: `ros2 service call /benchpilot/arm/connect benchpilot_interfaces/srv/Trigger`.
 Give the zone back before the scheduler runs: the same `ZoneLock` call with `op: 2`.)
 
-## The REST API over ROS 2 (milestone 8)
+ROS runs write the same run logs to `runs/` as plain runs, so the Grafana dashboard
+([../grafana/README.md](../grafana/README.md)) counts them too.
+
+## The REST API and dashboard over ROS 2
 
 One command starts the C++ zone lock, the workcell node and the API node:
 
@@ -204,9 +204,9 @@ One command starts the C++ zone lock, the workcell node and the API node:
 ros2 launch benchpilot_ros api.launch.py          # Ctrl+C stops all three
 ```
 
-Then open http://localhost:8000/docs in a browser (on Windows too: WSL2 passes
-`localhost` through). The routes, one run at a time, and the curl examples are the
-same as `python -m benchpilot serve`; see the main README's "The REST API (milestone 8)".
+Then open http://localhost:8000 for the dashboard, or http://localhost:8000/docs for the
+API (on Windows too: WSL2 passes `localhost` through). The routes, one run at a time, are
+the same as `python -m benchpilot serve`; see the main README's usage section.
 `curl http://127.0.0.1:8000/api/health` answers `"mode": "ros"` here.
 
 Each run is a run of the orchestrator inside the API node, with RosDrivers for the
@@ -227,14 +227,13 @@ new run. Stop the launch with Ctrl+C and start it again.
 
 ```bash
 source ros2/env.sh
-python -m pytest -q                       # the core tests (no ROS needed), now on Python 3.14
+python -m pytest -q                       # the core tests (no ROS needed), on Python 3.14
 cd ros2 && python -m colcon test --event-handlers console_direct+ && python -m colcon test-result --verbose
 ```
 
-Use `python -m colcon` so the tests run with `.venv-ros`'s Python, which has mujoco
-and pydantic. (After `source ros2/env.sh`, plain `colcon` does the same: env.sh makes it
-run `python -m colcon`. Before, plain `colcon` ran the tests on `/usr/bin/python3` and two
-test files failed with "No module named 'pydantic'".) What `colcon test` runs:
+The tests need `.venv-ros`'s Python, which has mujoco and pydantic. After
+`source ros2/env.sh`, plain `colcon` runs as `python -m colcon` with that Python, so
+either form works. What `colcon test` runs:
 
 - `test_zone_table` (C++, gtest): the zone lock's rules.
 - `test_zone_lock_server.py` (launch_testing): starts the C++ server; the Python client the
@@ -244,7 +243,7 @@ test files failed with "No module named 'pydantic'".) What `colcon test` runs:
   Opentrons' simulator through the bridge; `drop_plate` ends PLATE_DROPPED; every fault
   scenario of the run report's batch menu ends the way `predict_outcome` (the safety rules)
   says; a listener on `/benchpilot/run_events` receives every log line, in order.
-- `test_api_ros.py` (milestone 8): starts `api.launch.py` and talks to it over HTTP, as curl
+- `test_api_ros.py`: starts `api.launch.py` and talks to it over HTTP, as curl
   would: the plans are listed; a `drop_plate` fault ends PLATE_DROPPED; a hang is aborted
   in seconds (not after its 60 s timeout), a second start meanwhile gets 409, and the next
   run reaches DONE on a fresh bench; the water run reaches DONE with Opentrons' simulator.
@@ -265,7 +264,7 @@ ros2/
       srv/Trigger.srv                connect / status / abort / info / summary
       srv/Validate.srv               preflight dry run of one step
       srv/ZoneLock.srv               QUERY / ACQUIRE / RELEASE a zone
-      srv/Configure.srv              a fresh bench with new options (the API, milestone 8)
+      srv/Configure.srv              a fresh bench with new options (used by the API)
       msg/ZoneState.msg              who holds the zone (latched topic)
       msg/RunEvent.msg               one run-log line
     benchpilot_zone_lock/         C++ (rclcpp)
@@ -277,7 +276,7 @@ ros2/
       benchpilot_ros/ros_zone.py        the zone lock client the drivers use (fail-safe)
       benchpilot_ros/ros_driver.py      a Driver whose machine is over ROS 2
       benchpilot_ros/scheduler_node.py  the orchestrator over ROS 2, publishes the topics
-      benchpilot_ros/api_node.py        the REST API (milestone 8) with the machines over ROS 2
+      benchpilot_ros/api_node.py        the REST API with the machines over ROS 2
       benchpilot_ros/_spin.py           small helpers (background spinning, latched QoS)
       launch/workcell.launch.py         starts all three nodes
       launch/api.launch.py              zone lock + workcell + the REST API

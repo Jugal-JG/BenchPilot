@@ -1,0 +1,1023 @@
+{
+  "uid": "benchpilot-simulated-runs",
+  "title": "BenchPilot: simulated runs",
+  "description": "Chaos and batch test outcomes, retries, step timings and volume checks across simulated BenchPilot runs. Simulation only.",
+  "tags": [
+    "benchpilot",
+    "simulation"
+  ],
+  "timezone": "browser",
+  "editable": true,
+  "graphTooltip": 1,
+  "schemaVersion": 41,
+  "version": 1,
+  "refresh": "30s",
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "batch",
+        "label": "Batch",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "benchpilot-pg"
+        },
+        "query": "SELECT DISTINCT batch FROM benchpilot.runs ORDER BY 1",
+        "definition": "SELECT DISTINCT batch FROM benchpilot.runs ORDER BY 1",
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "sort": 0,
+        "description": "The folder each run log is in: one per chaos or batch command, plus 'single runs' for logs directly in runs/."
+      }
+    ]
+  },
+  "annotations": {
+    "list": []
+  },
+  "links": [],
+  "panels": [
+    {
+      "id": 1,
+      "type": "text",
+      "title": "",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 3
+      },
+      "transparent": true,
+      "options": {
+        "mode": "markdown",
+        "content": "**Simulated runs only.** Every run on this dashboard used simulated or stand-in machines (MuJoCo physics arm, Opentrons simulator, mock reader). Every failure was caused on purpose: a fault injected by `chaos` or `batch`, or a physics setting such as low plate friction. These panels show how BenchPilot handled the faults it was given (did each run stop safely, with the right category, after the right retries) and how long simulated steps took. They are **not** a measure of how reliable a real workcell is."
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Runs",
+      "description": "Complete run logs in the selected batches and time range. Logs that never finished are listed at the bottom.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "benchpilot-pg"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 3,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "benchpilot-pg"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) AS runs FROM benchpilot.runs r WHERE $__timeFilter(r.started_at) AND r.batch IN ($batch)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "noValue": "no runs"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Runs with injected faults",
+      "description": "Runs whose log lists at least one fault injected on purpose.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "benchpilot-pg"
+      },
+      "gridPos": {
+        "x": 4,
+        "y": 3,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "benchpilot-pg"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) FILTER (WHERE r.faults_injected) AS runs FROM benchpilot.runs r WHERE $__timeFilter(r.started_at) AND r.batch IN ($batch)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "noValue": "no runs"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Ended as the safety rules predict",
+      "description": "Of the chaos and batch runs (their logs record the outcome predicted for the injected faults), the share that ended exactly as predicted. Anything below 100% means a run did not handle its fault as designed; look at it in the Recent runs table.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "benchpilot-pg"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 3,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "benchpilot-pg"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT 100.0 * count(*) FILTER (WHERE r.outcome = r.expected_outcome) / NULLIF(count(*) FILTER (WHERE r.expected_outcome IS NOT NULL), 0) AS pct FROM benchpilot.runs r WHERE $__timeFilter(r.started_at) AND r.batch IN ($batch)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 100
+              }
+            ]
+          },
+          "unit": "percent",
+          "decimals": 1,
+          "noValue": "no runs"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Failed without a category",
+      "description": "Runs that stopped without saying why. The safety rules say this should never happen, so anything above 0 is a bug.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "benchpilot-pg"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 3,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "benchpilot-pg"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) FILTER (WHERE r.outcome = 'NO_CATEGORY') AS runs FROM benchpilot.runs r WHERE $__timeFilter(r.started_at) AND r.batch IN ($batch)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "noValue": "no runs"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Retries",
+      "description": "Second (or third) tries: a retry-safe step tried again, or a machine's status checked again at preflight. All caused by injected faults.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "benchpilot-pg"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 3,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "benchpilot-pg"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) AS retries FROM benchpilot.machine_events e JOIN benchpilot.runs r USING (log_file) WHERE e.kind IN ('retry', 'status_retry') AND $__timeFilter(r.started_at) AND r.batch IN ($batch)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "noValue": "no runs"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 7,
+      "type": "stat",
+      "title": "Plates within volume tolerance",
+      "description": "Of the plates the reader checked, the share where every well was within the volume tolerance. Volumes come from the simulated pipetting and the mock reader's noise model, not from a real instrument.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "benchpilot-pg"
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 3,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "benchpilot-pg"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT 100.0 * count(*) FILTER (WHERE q.passed) / NULLIF(count(*), 0) AS pct FROM benchpilot.qc q JOIN benchpilot.runs r USING (log_file) WHERE $__timeFilter(r.started_at) AND r.batch IN ($batch)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "unit": "percent",
+          "decimals": 1,
+          "noValue": "no runs"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 8,
+      "type": "barchart",
+      "title": "How the runs ended",
+      "description": "DONE, or the failure category the orchestrator gave when it stopped the run safely. With faults injected on purpose, this mix is set by the fault menu, not found in nature.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "benchpilot-pg"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 8,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "benchpilot-pg"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT r.outcome, count(*) AS runs FROM benchpilot.runs r WHERE $__timeFilter(r.started_at) AND r.batch IN ($batch) GROUP BY r.outcome ORDER BY (r.outcome <> 'DONE'), count(*) DESC, r.outcome"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "custom": {
+            "fillOpacity": 80,
+            "lineWidth": 0
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "showValue": "auto",
+        "stacking": "none",
+        "groupWidth": 0.7,
+        "barWidth": 0.8,
+        "xTickLabelRotation": 0,
+        "legend": {
+          "showLegend": false,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        },
+        "xField": "outcome"
+      }
+    },
+    {
+      "id": 9,
+      "type": "table",
+      "title": "Injected faults and how those runs ended",
+      "description": "One row per injected scenario and outcome. 'Predicted' is what the safety rules say should happen for those faults (written in chaos and batch logs).",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "benchpilot-pg"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 7,
+        "w": 16,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "benchpilot-pg"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT r.scenario AS \"injected\", r.outcome AS \"ended\", coalesce(r.expected_outcome, '-') AS \"predicted\",\n       count(*) AS \"runs\",\n       CASE WHEN r.expected_outcome IS NULL THEN '-' WHEN r.outcome = r.expected_outcome THEN 'yes' ELSE 'NO' END AS \"as predicted\"\nFROM benchpilot.runs r WHERE $__timeFilter(r.started_at) AND r.batch IN ($batch)\nGROUP BY r.scenario, r.outcome, r.expected_outcome ORDER BY r.scenario, r.outcome"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "as predicted"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "NO": {
+                        "color": "red",
+                        "index": 0
+                      },
+                      "yes": {
+                        "color": "green",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 10,
+      "type": "barchart",
+      "title": "Retries, timeouts and aborts by machine",
+      "description": "Per machine: steps tried again, preflight status re-checks, steps that ran out of time, and abort commands sent during a safe stop. Every one of these came from an injected fault.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "benchpilot-pg"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 17,
+        "w": 10,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "benchpilot-pg"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT e.machine,\n       count(*) FILTER (WHERE e.kind = 'retry') AS \"step retries\",\n       count(*) FILTER (WHERE e.kind = 'status_retry') AS \"status re-checks\",\n       count(*) FILTER (WHERE e.kind = 'timeout') AS \"timeouts\",\n       count(*) FILTER (WHERE e.kind LIKE 'abort%') AS \"aborts sent\"\nFROM benchpilot.machine_events e JOIN benchpilot.runs r USING (log_file)\nWHERE $__timeFilter(r.started_at) AND r.batch IN ($batch) GROUP BY e.machine ORDER BY e.machine"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "fillOpacity": 80,
+            "lineWidth": 0
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "vertical",
+        "showValue": "auto",
+        "stacking": "none",
+        "groupWidth": 0.7,
+        "barWidth": 0.8,
+        "xTickLabelRotation": 0,
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        },
+        "xField": "machine"
+      }
+    },
+    {
+      "id": 11,
+      "type": "table",
+      "title": "Step timings (steps that finished OK)",
+      "description": "Seconds of computer time for each step, only where it finished OK. Chaos and batch runs use instant stand-ins for the OT-2 and reader, so their times are near 0; 'physics time' is MuJoCo's simulated seconds for arm moves and centrifuge spins.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "benchpilot-pg"
+      },
+      "gridPos": {
+        "x": 10,
+        "y": 17,
+        "w": 14,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "benchpilot-pg"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT s.step_id AS \"step\", s.machine,\n       count(*) AS \"n\",\n       percentile_cont(0.5) WITHIN GROUP (ORDER BY s.duration_s) AS \"median (s)\",\n       percentile_cont(0.95) WITHIN GROUP (ORDER BY s.duration_s) AS \"p95 (s)\",\n       max(s.duration_s) AS \"max (s)\",\n       percentile_cont(0.5) WITHIN GROUP (ORDER BY s.sim_seconds) AS \"median physics time (s)\"\nFROM benchpilot.steps s JOIN benchpilot.runs r USING (log_file)\nWHERE s.result = 'ok' AND s.duration_s IS NOT NULL AND $__timeFilter(r.started_at) AND r.batch IN ($batch)\nGROUP BY s.step_id, s.machine ORDER BY min(s.step_index), s.step_id"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 3,
+          "custom": {
+            "align": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "n"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "median physics time (s)"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Run duration (computer time)",
+      "description": "One point per run, coloured by how it was started (single run, chaos, batch). Long runs are usually ones that waited out a timeout.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "benchpilot-pg"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 27,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "benchpilot-pg"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT r.started_at AS time, r.kind AS metric, r.duration_s AS value FROM benchpilot.runs r WHERE $__timeFilter(r.started_at) AND r.batch IN ($batch) AND r.duration_s IS NOT NULL ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "points",
+            "pointSize": 6,
+            "showPoints": "always",
+            "lineWidth": 1,
+            "spanNulls": false
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "Arm moves and spins in physics time",
+      "description": "MuJoCo's simulated seconds for each arm move (and centrifuge spin), per run. Only runs that used the physics arm have these. Physics time, not a measured real arm.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "benchpilot-pg"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 27,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "benchpilot-pg"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT r.started_at AS time, s.step_id AS metric, s.sim_seconds AS value FROM benchpilot.steps s JOIN benchpilot.runs r USING (log_file) WHERE s.sim_seconds IS NOT NULL AND $__timeFilter(r.started_at) AND r.batch IN ($batch) ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "points",
+            "pointSize": 6,
+            "showPoints": "always",
+            "lineWidth": 1,
+            "spanNulls": false
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "Volume check per plate (simulated)",
+      "description": "Per checked plate: the mean, lowest and highest well volume the mock reader estimated. The plan expects 100 uL +/- 5%. Simulated pipetting and a noise model, not a real instrument.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "benchpilot-pg"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 36,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "benchpilot-pg"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT r.started_at AS time, q.mean_ul AS \"mean\", q.min_ul AS \"lowest well\", q.max_ul AS \"highest well\"\nFROM benchpilot.qc q JOIN benchpilot.runs r USING (log_file) WHERE $__timeFilter(r.started_at) AND r.batch IN ($batch) ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "points",
+            "pointSize": 6,
+            "showPoints": "always",
+            "lineWidth": 1,
+            "spanNulls": false,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "none",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 95
+              },
+              {
+                "color": "orange",
+                "value": 105
+              }
+            ]
+          },
+          "displayName": "${__field.displayName} (uL)"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 15,
+      "type": "table",
+      "title": "Volume checks by batch",
+      "description": "Plates checked by the reader in each batch. Only runs that reached the read step have a volume check.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "benchpilot-pg"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 36,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "benchpilot-pg"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT r.batch, count(*) AS \"plates\", count(*) FILTER (WHERE q.passed) AS \"passed\",\n       round(avg(q.mean_ul)::numeric, 1) AS \"average mean (uL)\", max(q.cv_pct) AS \"worst CV (%)\",\n       sum(q.wells_out_of_tolerance) AS \"wells out of tolerance\"\nFROM benchpilot.qc q JOIN benchpilot.runs r USING (log_file) WHERE $__timeFilter(r.started_at) AND r.batch IN ($batch) GROUP BY r.batch ORDER BY max(r.started_at) DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 16,
+      "type": "table",
+      "title": "Recent runs",
+      "description": "The newest 500 runs. 'log' is the .jsonl file under the runs folder; open it for every event of that run.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "benchpilot-pg"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 45,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "benchpilot-pg"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT r.started_at AS \"started\", r.batch, r.run_id AS \"run\", r.kind, r.scenario AS \"injected\",\n       r.outcome AS \"ended\", r.expected_outcome AS \"predicted\", r.failed_step AS \"failed at\",\n       r.duration_s AS \"duration (s)\", r.qc_passed AS \"QC passed\", r.arm, r.log_file AS \"log\"\nFROM benchpilot.runs r WHERE $__timeFilter(r.started_at) AND r.batch IN ($batch) ORDER BY r.started_at DESC LIMIT 500"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "duration (s)"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "id": 17,
+      "type": "table",
+      "title": "Logs not counted (unfinished or unreadable)",
+      "description": "Run logs that have not written their last line yet (a run still going, or a program stopped mid-run), could not be read, or are not BenchPilot logs. They are left out of every panel above. Not filtered by batch or time.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "benchpilot-pg"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 55,
+        "w": 24,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "benchpilot-pg"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT l.log_file AS \"log\", l.status, l.reason FROM benchpilot.log_files l WHERE l.status <> 'complete' ORDER BY l.log_file"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    }
+  ]
+}

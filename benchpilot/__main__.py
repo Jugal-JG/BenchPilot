@@ -7,6 +7,7 @@
     python -m benchpilot batch plans/water_run.yaml [--runs 45 --seed 0] [--arm mujoco|fake]
     python -m benchpilot report [FOLDER] [--chart FILE.png]   (same as python -m benchpilot.report)
     python -m benchpilot serve [--port 8000]                  REST API + dashboard on http://127.0.0.1:8000
+    python -m benchpilot export [FOLDER] [--watch 10]         run logs -> PostgreSQL, for the Grafana dashboard
 
 Every number printed is a simulation number.
 
@@ -215,6 +216,13 @@ def main(argv: list[str] | None = None) -> int:
     report = sub.add_parser("report", help="summarise run logs: success rate, failures, step durations, chart")
     add_report_arguments(report)
     report.set_defaults(func=run_report)
+
+    export = sub.add_parser("export", help="copy run logs into PostgreSQL for the Grafana dashboard")
+    from .metrics import add_arguments as add_export_arguments
+    from .metrics import run_export
+
+    add_export_arguments(export)
+    export.set_defaults(func=run_export)
 
     serve = sub.add_parser("serve", help="the REST API and dashboard on this computer (http://127.0.0.1:8000)")
     from .api.serve import add_arguments as add_serve_arguments

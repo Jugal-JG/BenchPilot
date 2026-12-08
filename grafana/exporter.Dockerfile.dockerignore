@@ -1,0 +1,5 @@
+# Only the exporter's code goes into the image.
+*
+!requirements-grafana.txt
+!benchpilot/
+benchpilot/**/__pycache__

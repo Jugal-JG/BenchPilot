@@ -1,0 +1,74 @@
+# Grafana dashboard for simulated BenchPilot runs.
+#
+#   docker compose -f grafana/docker-compose.yml up -d --build     (from the project folder)
+#   open http://127.0.0.1:3000
+#
+# Three containers:
+#   postgres  holds the exported runs (rebuilt from the logs at any time; nothing else lives here)
+#   exporter  reads ../runs every 10 s and copies new or changed run logs into postgres
+#   grafana   the dashboard, provisioned from this folder (datasource + dashboard JSON)
+#
+# Everything listens on 127.0.0.1 only. The runs folder must already exist:
+# run any BenchPilot command once (run, chaos or batch) to create it.
+
+name: benchpilot-grafana
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: benchpilot
+      POSTGRES_PASSWORD: benchpilot
+      POSTGRES_DB: benchpilot
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "127.0.0.1:5433:5432"   # for `python -m benchpilot export` run on this computer
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U benchpilot -d benchpilot"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  exporter:
+    build:
+      context: ..
+      dockerfile: grafana/exporter.Dockerfile
+    command: ["python", "-m", "benchpilot.metrics", "/runs", "--watch", "10",
+              "--db", "postgresql://benchpilot:benchpilot@postgres:5432/benchpilot"]
+    volumes:
+      - type: bind
+        source: ../runs
+        target: /runs
+        read_only: true
+        bind:
+          create_host_path: false
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:13.4.0
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"        # open the dashboard without logging in (local only)
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_ADMIN_USER: admin           # log in as admin / admin to edit panels
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/benchpilot-simulated-runs.json
+    volumes:
+      - ./provisioning:/etc/grafana/provisioning:ro
+      - ./dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata:

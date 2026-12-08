@@ -88,10 +88,12 @@ def run_chaos(
         elif arm != "fake":
             raise ValueError(f"unknown arm '{arm}' (choose fake or mujoco)")
         predicted = predict_outcome(fast_plan, faults, {n: d.retry_safe_actions for n, d in drivers.items()})
+        expected = predicted.value if predicted else "DONE"
         orch = Orchestrator(fast_plan, drivers, runs_dir=runs_dir, abort_timeout_s=abort_timeout_s,
                             run_id=f"chaos-{run_seed:05d}",
                             run_info={"simulated": True, "seed": run_seed, "faults": [str(f) for f in faults],
-                                      "faults_injected_on_purpose": True, "arm": arm})
+                                      "faults_injected_on_purpose": True, "expected_outcome": expected,
+                                      "arm": arm})
         limit = orch.max_run_seconds() + 2.0  # +2 s for thread start-up on a busy machine
 
         t0 = time.monotonic()
@@ -117,7 +119,7 @@ def run_chaos(
         report.runs.append(ChaosRun(
             seed=run_seed,
             faults=faults,
-            predicted=predicted.value if predicted else "DONE",
+            predicted=expected,
             outcome=outcome,
             duration_s=time.monotonic() - t0,
             max_duration_s=limit,

@@ -1,11 +1,14 @@
-# BenchPilot dashboard (milestones 9 and 10)
+# BenchPilot dashboard
 
-A web page for BenchPilot on your own computer: the plans, a launch control (with
-faults to inject on purpose), the run as it happens (the current step, each step's
-outcome, each machine's status, and the failure category the moment a run stops),
-the run history from the log files, and the plan assistant (milestone 10: paste a
-protocol, read the checked draft, approve it to save the plan; it never starts a run), and, with the MuJoCo arm, the bench in 3D beside the steps and the log, live or replayed. Updates arrive over a WebSocket from the
-API, so nothing polls. **Simulation only: every number on the page is a simulation number.**
+A web page for running and watching BenchPilot on your own computer:
+
+- **Launch**: pick a plan, the arm and OT-2 backends, faults to inject on purpose, and a step timeout.
+- **Live run**: the current step, each step's outcome, each machine's status, the volume check, and the failure category the moment a run stops. Abort stops the run safely.
+- **3D bench** (MuJoCo arm): the arm, plate and machines beside the steps and the log, live or replayed.
+- **History**: past runs from the log files; open one to replay it.
+- **Plan assistant**: paste a protocol, read the checked draft, edit it, and approve it to save the plan. It never starts a run.
+
+Updates arrive over a WebSocket from the API, so nothing polls. **Simulation only: every number on the page is a simulation number.**
 
 It is React + TypeScript, built with Vite. The built page (`dist/`) is committed, so
 **you don't need Node.js or npm just to use it**: start the API and open the page.
@@ -71,7 +74,7 @@ dashboard/
       LaunchPanel.tsx     plan, arm, OT-2, faults, step timeout, Launch
       RunPanel.tsx        state, failure category, steps, machines, QC, events, Abort
       HistoryPanel.tsx    past runs from the log files; click one to open it
-      AssistantPanel.tsx  milestone 10: paste a protocol, the checked draft, edit, approve and save
+      AssistantPanel.tsx  paste a protocol, the checked draft, edit, approve and save
       BenchView.tsx       the bench in 3D (three.js), live or replayed, labelled SIMULATION
     bench3d.ts            no React or three.js: decoding the scene, rotor drawing, replay, the live pose feed
     logic.ts              no React: fault rules, the live-update reducer, formatting

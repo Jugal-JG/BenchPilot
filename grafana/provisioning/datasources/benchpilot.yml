@@ -1,0 +1,17 @@
+apiVersion: 1
+datasources:
+  - name: BenchPilot runs
+    uid: benchpilot-pg
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: postgres:5432
+    user: grafana_reader
+    isDefault: true
+    editable: false
+    jsonData:
+      database: benchpilot
+      sslmode: disable
+      postgresVersion: 1800
+      timescaledb: false
+    secureJsonData:
+      password: grafana_reader
